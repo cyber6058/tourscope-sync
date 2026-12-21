@@ -149,6 +149,16 @@ class Verifier(unittest.TestCase):
         claims = self.good() + [self.claim("All suppliers are up to date.", "info", None, [self.out["harbor"].id])]
         self.assertFalse(check_report(claims, self.ledger, self.compared)["ok"])
 
+    def test_all_offers_of_one_supplier_stays_with_that_supplier(self):
+        # From eval v1, price_small: "all offers" in a harbor claim was read as "all suppliers".
+        claims = self.good()
+        claims[0] = self.claim("Harbor is in sync; all offers are accounted for and match current listings.",
+                               "in_sync", "harbor", [self.out["harbor"].id])
+        self.assertTrue(check_report(claims, self.ledger, self.compared)["ok"])
+        claims[0] = self.claim("Harbor is in sync, and so is every supplier catalog.",
+                               "in_sync", "harbor", [self.out["harbor"].id])
+        self.assertFalse(check_report(claims, self.ledger, self.compared)["ok"])
+
     def test_rejects_invented_numbers_and_ids(self):
         rid = self.out["harbor"].id
         self.assertTrue(grounding_problems("H-109 costs 999.", [rid], self.ledger))

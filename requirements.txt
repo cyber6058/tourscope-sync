@@ -1,0 +1,18 @@
+# Python 3.12. Pinned: ai-evaluation needs openai<2, and newer litellm releases need openai>=2.
+openai==1.109.1
+litellm==1.80.0
+ai-evaluation==1.1.0
+
+# Future AGI traceAI. fi-instrumentation-otel needs OpenTelemetry below 1.46.
+fi-instrumentation-otel==1.5.2
+traceAI-openai==0.1.16
+opentelemetry-api==1.45.3
+opentelemetry-sdk==1.45.3
+opentelemetry-exporter-otlp==1.45.3
+opentelemetry-semantic-conventions==0.66b3
+opentelemetry-instrumentation==0.66b3
+
+# Web app
+fastapi==0.168.3
+uvicorn==0.58.0
+python-dotenv==1.2.4

@@ -30,6 +30,12 @@ FAIL_RE = re.compile(
     r"could not (?:be )?(?:read|reach|load))\b",
     re.I,
 )
+# "all suppliers", "every catalog", "everything": the claim covers every supplier.
+# "all offers" inside a claim about one supplier does not.
+ALL_SCOPE_RE = re.compile(
+    r"\b(?:all|every|both)\s+(?:\w+\s+){0,2}(?:suppliers?|catalogs?|catalogues?|vendors?)\b|\beverything\b",
+    re.I,
+)
 STATUS_KINDS = {"in_sync", "changes_found", "unknown"}
 KINDS = STATUS_KINDS | {"applied", "pending_approval", "flagged", "info"}
 
@@ -186,13 +192,15 @@ def check_report(claims: list[dict[str, Any]], ledger: Ledger, compared: set[str
 
         if _asserts_sync(text):
             scope = named or set(compared) or set(SUPPLIERS)
-            if re.search(r"\ball\b|\bevery\b|\beverything\b", text, re.I):
+            wide = ALL_SCOPE_RE.search(text)
+            if wide:
                 scope = set(SUPPLIERS)
             for s in sorted(scope):
                 last = latest_compare(ledger, s)
                 if last is None or last.result.get("verdict") != "in_sync":
                     why = "not compared" if last is None else f"verdict {last.result.get('verdict')!r}"
-                    problems.append(f"says in sync/complete for {s}, but {s} is {why}")
+                    note = f" (the words {wide.group(0)!r} cover every supplier)" if wide else ""
+                    problems.append(f"says in sync/complete for {s}, but {s} is {why}{note}")
 
         if kind == "applied":
             if not any(r.tool == "apply_change" and r.result.get("ok") for r in cited):

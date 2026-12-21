@@ -270,9 +270,14 @@ class Agent:
             self.final = {"source": "agent", "claims": check["claims"], "check": check}
             return {"accepted": True}
         bad = [{"claim": c["index"], "problems": c["problems"]} for c in check["claims"] if not c["ok"]]
-        return {"accepted": False, "problems": bad, "report_problems": check["report_problems"],
-                "attempts_left": MAX_FINISH_ATTEMPTS - self.finish_attempts,
-                "hint": "Fix only these claims and call finish again with the full list."}
+        out = {"accepted": False, "problems": bad, "report_problems": check["report_problems"],
+               "attempts_left": MAX_FINISH_ATTEMPTS - self.finish_attempts,
+               "hint": "Fix only these claims and call finish again with the full list."}
+        if check.get("open_work"):
+            out["open_work"] = check["open_work"]
+            out["hint"] = ("Do the open_work first with tools: read the pages, then compare_catalog. "
+                           "Then call finish again with claims that match the new comparisons.")
+        return out
 
     # -- loop ---------------------------------------------------------------
 

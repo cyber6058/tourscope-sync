@@ -265,9 +265,11 @@ class Store:
             else:
                 ch.state = "pending"
                 queued.append(ch.public())
-        out: dict[str, Any] = {"queued": queued, "message_to_owner": message}
+        out: dict[str, Any] = {"queued": queued, "message_to_owner": message if queued else None}
         if errors:
             out["errors"] = errors
+        if not queued:
+            out["note"] = "nothing was queued, so the owner gets no message"
         return out
 
     def owner_decide(self, cid: str, approve: bool) -> dict[str, Any]:

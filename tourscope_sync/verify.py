@@ -191,8 +191,10 @@ def check_report(claims: list[dict[str, Any]], ledger: Ledger, compared: set[str
                     if last.id not in ev_ids:
                         problems.append(f"cite the latest comparison for {supplier}: {last.id}")
                     if last.result.get("verdict") != kind:
-                        problems.append(
-                            f"{supplier} verdict is {last.result.get('verdict')!r} in {last.id}, not {kind!r}")
+                        msg = f"{supplier} verdict is {last.result.get('verdict')!r} in {last.id}, not {kind!r}"
+                        if last.result.get("pages_never_requested"):
+                            msg += f"; the scan is unfinished: {last.result.get('next_action')}, then compare again"
+                        problems.append(msg)
                     if supplier in covered:
                         problems.append(f"{supplier} already has a status claim; give exactly one")
                     never = last.result.get("pages_never_requested") or []
@@ -237,4 +239,15 @@ def check_report(claims: list[dict[str, Any]], ledger: Ledger, compared: set[str
     ok = all(r["ok"] for r in results) and not report_problems and bool(results)
     if not results:
         report_problems.append("the report has no claims")
-    return {"ok": ok, "claims": results, "report_problems": report_problems}
+    return {"ok": ok, "claims": results, "report_problems": report_problems,
+            "open_work": open_work(ledger, compared)}
+
+
+def open_work(ledger: Ledger, compared: set[str]) -> list[str]:
+    """Pages the agent could still read: never requested, per each supplier's latest comparison."""
+    out = []
+    for s in sorted(compared):
+        last = latest_compare(ledger, s)
+        if last is not None and last.result.get("pages_never_requested"):
+            out.append(f"{s}: {last.result.get('next_action')}, then compare_catalog again")
+    return out

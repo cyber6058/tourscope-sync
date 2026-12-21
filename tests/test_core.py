@@ -88,6 +88,21 @@ class CompareMatchesLabels(unittest.TestCase):
         self.assertEqual(res["page_failures"], {})
         self.assertIn("read page 3", res["next_action"])
 
+    def test_rejected_report_names_the_unread_page(self):
+        # From eval v1, timeout_recovers: the agent claimed changes_found for a half-read supplier
+        # and resent the same claim four times, because the rejection did not say what to do.
+        sc = get_scenario("timeout_recovers")
+        api, ledger = SupplierAPI(sc), Ledger()
+        store = Store.from_rows(base_storefront(), {})
+        scan(api, ledger, "rail", pages=2)
+        rec = ledger.add("compare_catalog", {"supplier": "rail"}, store.compare("rail", ledger))
+        claim = {"text": "Rail has changes.", "kind": "changes_found", "supplier": "rail", "evidence": [rec.id]}
+        res = check_report([claim], ledger, {"rail"})
+        self.assertFalse(res["ok"])
+        self.assertIn("read page 3", " ".join(res["claims"][0]["problems"]))
+        self.assertEqual(len(res["open_work"]), 1)
+        self.assertTrue(res["open_work"][0].startswith("rail: read page 3"))
+
     def test_mixed_snapshot_needs_rescan(self):
         _, _, _, out = compare_all("mixed_snapshot", rescan=False)
         self.assertEqual(out["spring"].result["scan"], "incomplete")

@@ -235,6 +235,10 @@ def check_report(claims: list[dict[str, Any]], ledger: Ledger, compared: set[str
     if missing_status:
         report_problems.append("give one status claim (in_sync, changes_found or unknown) for: "
                                + ", ".join(missing_status))
+    for ch in unresolved_changes(ledger, compared):
+        if ch.get("needs") == "owner approval":
+            report_problems.append(f"{ch['change_id']} ({ch['kind']} {ch['supplier_id']}) needs the owner's approval "
+                                   "and was never sent: call request_approval with it")
     reported = {e for r in results if r["ok"] for e in r["evidence"]}
     for r in unreported_actions(ledger, reported):
         what = "the change it applied" if r.tool == "apply_change" else "the changes waiting for the owner"
@@ -262,13 +266,32 @@ def next_step(ledger: Ledger, supplier: str) -> str | None:
     return None
 
 
-def open_work(ledger: Ledger, compared: set[str]) -> list[str]:
+def reading_work(ledger: Ledger, compared: set[str]) -> list[str]:
+    return [f"{s}: {step}" for s in sorted(compared) if (step := next_step(ledger, s))]
+
+
+def unresolved_changes(ledger: Ledger, compared: set[str]) -> list[dict[str, Any]]:
+    """Changes in each supplier's latest comparison that were neither applied nor sent to the owner."""
+    queued = {c["change_id"] for r in ledger.by_tool("request_approval") for c in r.result.get("queued", [])}
+    applied = {r.result["applied"]["change_id"] for r in ledger.by_tool("apply_change") if r.result.get("ok")}
     out = []
     for s in sorted(compared):
-        step = next_step(ledger, s)
-        if step:
-            out.append(f"{s}: {step}")
+        last = latest_compare(ledger, s)
+        for ch in (last.result.get("changes", []) if last is not None else []):
+            if ch.get("state") == "proposed" and ch["change_id"] not in queued | applied:
+                out.append(ch)
     return out
+
+
+def _change_task(ch: dict[str, Any]) -> str:
+    what = f"{ch['change_id']} ({ch['kind']} {ch['supplier_id']})"
+    if ch.get("needs") == "owner approval":
+        return f"{what} needs the owner's approval: include it in request_approval"
+    return f"{what} is auto-allowed: apply_change it"
+
+
+def open_work(ledger: Ledger, compared: set[str]) -> list[str]:
+    return reading_work(ledger, compared) + [_change_task(ch) for ch in unresolved_changes(ledger, compared)]
 
 
 STATUS_WORDS = {"in_sync": "matches the shop's listings", "changes_found": "has changes",
@@ -290,9 +313,12 @@ def trim_report(check: dict[str, Any], ledger: Ledger, compared: set[str]) -> di
     """Keep the claims that passed, drop the rest, and fill missing statuses from receipts.
 
     Used when the agent cannot fix its report. Returns None while the agent still has
-    pages to read or compare, or if the trimmed report would not pass the checks.
+    pages to read or compare, while a change needing approval was never sent to the owner,
+    or if the trimmed report would not pass the checks.
     """
-    if check.get("open_work"):
+    if reading_work(ledger, compared):
+        return None
+    if any(ch.get("needs") == "owner approval" for ch in unresolved_changes(ledger, compared)):
         return None
     kept = [{k: c[k] for k in ("text", "kind", "supplier", "evidence")} for c in check["claims"] if c["ok"]]
     removed = [c for c in check["claims"] if not c["ok"]]
@@ -338,5 +364,6 @@ def action_from_receipt(r) -> dict[str, Any]:
         return {"text": f"Applied {_change_words(r.result['applied'])}.", "kind": "applied", "supplier": None,
                 "evidence": [r.id], "from_receipts": True}
     items = "; ".join(_change_words(ch) for ch in r.result["queued"])
-    return {"text": f"Waiting for the owner: {items}.", "kind": "pending_approval", "supplier": None,
+    who = " (queued by the approval policy; the agent did not ask)" if r.args.get("by") == "policy" else ""
+    return {"text": f"Waiting for the owner{who}: {items}.", "kind": "pending_approval", "supplier": None,
             "evidence": [r.id], "from_receipts": True}

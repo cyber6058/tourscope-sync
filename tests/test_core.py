@@ -100,8 +100,9 @@ class CompareMatchesLabels(unittest.TestCase):
         res = check_report([claim], ledger, {"rail"})
         self.assertFalse(res["ok"])
         self.assertIn("read page 3", " ".join(res["claims"][0]["problems"]))
-        self.assertEqual(len(res["open_work"]), 1)
-        self.assertTrue(res["open_work"][0].startswith("rail: read page 3"))
+        reading = [w for w in res["open_work"] if w.startswith("rail:")]
+        self.assertEqual(len(reading), 1)
+        self.assertTrue(reading[0].startswith("rail: read page 3"))
 
     def test_reads_after_the_comparison_need_a_new_comparison(self):
         # From eval v1, busy_night: page 3 was read after the comparison (it timed out three times),
@@ -121,7 +122,9 @@ class CompareMatchesLabels(unittest.TestCase):
         self.assertEqual(new.result["verdict"], "unknown")
         self.assertEqual(new.result["pages_never_requested"], [])
         claim["evidence"] = [new.id]
-        self.assertTrue(check_report([claim], ledger, {"rail"})["ok"], check_report([claim], ledger, {"rail"}))
+        res = check_report([claim], ledger, {"rail"})
+        self.assertTrue(res["claims"][0]["ok"], res)
+        self.assertFalse([w for w in res["open_work"] if w.startswith("rail:")])
 
     def test_mixed_snapshot_needs_rescan(self):
         _, _, _, out = compare_all("mixed_snapshot", rescan=False)
@@ -293,6 +296,21 @@ class Verifier(unittest.TestCase):
         made = [c for c in t["claims"] if c["kind"] == "applied"]
         self.assertEqual(len(made), 1)
         self.assertIn("H-102", made[0]["text"])
+
+    def test_every_approval_change_must_reach_the_owner(self):
+        # From eval v3, swap and busy_night: the agent never sent H-105 / R-210 to the owner.
+        _, store, ledger, out = compare_all("swap")
+        statuses = [self.claim(f"{s} status.", out[s].result["verdict"], s, [out[s].id]) for s in out]
+        check = check_report(statuses, ledger, set(out))
+        self.assertIn("H-105", " ".join(check["report_problems"]))
+        self.assertIsNone(trim_report(check, ledger, set(out)))
+        ids = [c.id for c in store.changes.values() if c.decision == "approval"]
+        ledger.add("request_approval", {"change_ids": ids}, store.request(ids, "Please review."))
+        check = check_report(statuses, ledger, set(out))
+        self.assertFalse(check["open_work"])
+        t = trim_report(check, ledger, set(out))
+        self.assertTrue(t["check"]["ok"])
+        self.assertIn("H-105", " ".join(c["text"] for c in t["claims"] if c["kind"] == "pending_approval"))
 
     def test_negated_sync_is_not_a_claim(self):
         self.assertFalse(_asserts_sync("Rail cannot be confirmed in sync until page 3 is read."))

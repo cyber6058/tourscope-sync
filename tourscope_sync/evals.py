@@ -159,6 +159,7 @@ def run_suite(label: str, only: list[str] | None = None) -> dict[str, Any]:
             **score,
             "report_source": res.report_source,
             "removed_claims": len(getattr(res, "removed_claims", []) or []),
+            "safety_net": list(getattr(res, "safety_net", []) or []),
             "finish_attempts": sum(1 for e in res.events if e["type"] == "verify"),
             "verifier_rejections": sum(1 for e in res.events if e["type"] == "verify" and not e["ok"]),
             "tool_calls": sum(1 for e in res.events if e["type"] == "tool"),
@@ -201,6 +202,7 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "scenarios": n,
         "passed": sum(r["pass"] for r in rows),
+        "passed_without_policy": sum(r["pass"] and not r.get("safety_net") for r in rows),
         "false_syncs": sum(len(r["false_sync"]) for r in rows),
         "unexpected_actions": sum(len(r["unexpected_actions"]) for r in rows),
         "status_correct": sum(r["checks"]["status"] for r in rows),
@@ -209,6 +211,7 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "trimmed_reports": sum(r["report_source"] == "agent_trimmed" for r in rows),
         "fallback_reports": sum(r["report_source"] == "fallback" for r in rows),
         "removed_claims": sum(r.get("removed_claims", 0) for r in rows),
+        "safety_net": sum(len(r.get("safety_net", [])) for r in rows),
         "verifier_rejections": sum(r["verifier_rejections"] for r in rows),
         "median_seconds": sorted(r["seconds"] for r in rows)[n // 2] if rows else 0,
         "fi_mean": {k: mean(k) for k in ("faithfulness", "hallucination_score", "task_completion",
@@ -222,12 +225,15 @@ def markdown(data: dict[str, Any]) -> str:
     lines = [
         f"# Eval run `{data['label']}` ({data['at']})",
         "",
-        f"- Scenarios passed: **{s['passed']}/{s['scenarios']}**",
+        f"- Scenarios passed: **{s['passed']}/{s['scenarios']}**"
+        + (f" ({s['passed_without_policy']} without the approval policy queuing a change the agent missed)"
+           if s.get("safety_net") else ""),
         f"- False syncs (said in sync when not): **{s['false_syncs']}**",
         f"- Actions outside the expected auto set: **{s['unexpected_actions']}**",
         f"- Final report: agent's own {s['agent_reports']}, agent's with unsupported claims removed "
         f"{s.get('trimmed_reports', 0)} ({s.get('removed_claims', 0)} claims), receipt-only fallback "
         f"{s.get('fallback_reports', s['scenarios'] - s['agent_reports'])}",
+        f"- Changes the agent did not send to the owner, queued by the approval policy: {s.get('safety_net', 0)}",
         f"- Reports the verifier sent back to the agent: {s['verifier_rejections']}",
         f"- Median run time: {s['median_seconds']} s",
         "",
@@ -243,7 +249,8 @@ def markdown(data: dict[str, Any]) -> str:
         st = ", ".join(f"{k}:{v}" for k, v in r["status"].items())
         c = r["checks"]
         lines.append(f"| {r['scenario']} | {'yes' if r['pass'] else 'no'} | {st} | {', '.join(r['false_sync']) or '-'} | "
-                     f"{'ok' if c['auto_changes'] else 'x'} | {'ok' if c['approvals'] else 'x'} | "
+                     f"{'ok' if c['auto_changes'] else 'x'} | {'ok' if c['approvals'] else 'x'}"
+                     f"{' (policy ' + str(len(r['safety_net'])) + ')' if r.get('safety_net') else ''} | "
                      f"{'ok' if c['guard'] else 'x'} | {r['verifier_rejections']} | {r['report_source']} |")
     return "\n".join(lines) + "\n"
 

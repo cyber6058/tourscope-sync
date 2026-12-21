@@ -19,7 +19,7 @@ from .supplier import SupplierAPI, SupplierTimeout
 from .sync import Store
 from .tracing import Tracing, setup
 from .verify import (action_from_receipt, action_receipts, check_report, grounding_problems, latest_compare,
-                     status_from_receipts, trim_report)
+                     status_from_receipts, trim_report, unresolved_changes)
 
 SHOP = "Lantern Lane Travel"
 LLM_URL = os.getenv("TS_LLM_BASE_URL", "http://127.0.0.1:8085/v1")
@@ -132,11 +132,13 @@ class RunResult:
     seconds: float = 0.0
     error: str | None = None
     removed_claims: list[dict[str, Any]] = field(default_factory=list)
+    safety_net: list[str] = field(default_factory=list)  # change IDs the policy queued for the owner
 
     def to_json(self) -> dict[str, Any]:
         return {
             "run_id": self.run_id, "scenario": self.scenario, "request": self.request, "plan": self.plan,
             "report_source": self.report_source, "report": self.report, "removed_claims": self.removed_claims,
+            "safety_net": self.safety_net,
             "verification": self.verification,
             "events": self.events, "receipts": [r.public() for r in self.ledger.receipts.values()],
             "listings": self.store.rows(), "changes": [c.public() for c in self.store.changes.values()],
@@ -169,6 +171,7 @@ class Agent:
         self.compared: set[str] = set()
         self.finish_attempts = 0
         self.last_claims_key: str | None = None
+        self.safety_net: list[str] = []
         self.notes: list[dict[str, Any]] = []
         self.dropped_notes: list[dict[str, Any]] = []
         self.final: dict[str, Any] | None = None
@@ -278,6 +281,8 @@ class Agent:
             return {"accepted": True}
         if repeated or self.finish_attempts >= MAX_FINISH_ATTEMPTS:
             # The agent cannot fix these claims: publish the ones that passed, not the ones that failed.
+            if self.queue_leftovers():
+                check = check_report(claims, self.ledger, self.compared)
             with self.tracing.span("trim_report", "EVALUATOR", inputs=check) as sp:
                 trimmed = trim_report(check, self.ledger, self.compared)
                 self.tracing.output(sp, trimmed or {"trimmed": False, "open_work": check.get("open_work")})
@@ -351,6 +356,7 @@ class Agent:
                 self.emit("error", message=error)
 
             if self.final is None:
+                self.queue_leftovers()
                 self.final = {"source": "fallback", "claims": self.fallback_claims(), "check": None}
             self.commit_notes()
             self.tracing.output(root, {"report_source": self.final["source"],
@@ -366,6 +372,7 @@ class Agent:
             events=self.events, ledger=self.ledger, store=self.store, memory=self.memory,
             guard_records=self.guard_records, dropped_notes=self.dropped_notes, trace_id=trace_id, spans=spans, usage=self.usage,
             seconds=round(time.time() - self.t0, 1), error=error, removed_claims=removed,
+            safety_net=self.safety_net,
         )
 
     def commit_notes(self) -> None:
@@ -385,6 +392,21 @@ class Agent:
             stamp = f" (seen {time.strftime('%Y-%m-%d')}, {', '.join(n['evidence'])})"
             res = self.memory.remember(n["topic"], n["note"] + stamp)
             self.emit("memory", action="stored" if res.get("stored") else "skipped", note=n["note"])
+
+    def queue_leftovers(self) -> bool:
+        """Approval policy, in code: every change that needs the owner reaches the owner."""
+        left = [ch["change_id"] for ch in unresolved_changes(self.ledger, self.compared)
+                if ch.get("needs") == "owner approval"]
+        if not left:
+            return False
+        msg = "Queued by the approval policy: the agent did not send these changes to the owner."
+        with self.tracing.span("approval_policy", "GUARDRAIL", inputs={"change_ids": left}) as sp:
+            res = self.store.request(left, msg)
+            rec = self.ledger.add("request_approval", {"change_ids": left, "message": msg, "by": "policy"}, res)
+            self.tracing.output(sp, {"receipt": rec.id, **res})
+        self.safety_net += [c["change_id"] for c in res["queued"]]
+        self.emit("policy", receipt=rec.id, change_ids=left, message=msg)
+        return True
 
     def fallback_claims(self) -> list[dict[str, Any]]:
         """Statements built only from receipts, used when the agent's report fails checks."""

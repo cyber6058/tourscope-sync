@@ -310,6 +310,8 @@ $("runBtn").onclick = async () => {
     else if (e.type === "trim") addEv("verify-ok", e.t, `Verifier removed ${e.removed.length} unsupported claim(s)`,
       `<ul class="problems">${e.removed.map(r => `<li>“${esc(r.text.slice(0, 90))}”: ${esc(r.problems.join("; "))}</li>`).join("")}</ul>` +
       (e.added.length ? `Added from receipts: ${e.added.map(esc).join(" · ")}` : ""));
+    else if (e.type === "policy") addEv("guard", e.t, `Approval policy sent ${e.change_ids.length} change(s) the agent missed to the owner`,
+      `${e.change_ids.map(esc).join(", ")} · ${rc(e.receipt)}`);
     else if (e.type === "done") renderReport(e.claims, e.source, e.removed || []);
     else if (e.type === "result") {
       window.DROPPED = e.dropped || [];

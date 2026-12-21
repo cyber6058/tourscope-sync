@@ -22,7 +22,7 @@ ID_RE = re.compile(r"\b(?:[HRS]-\d{3}|TS-\d{3}|C\d{1,3}|r\d{2,3})\b")
 NUM_RE = re.compile(r"(?<![\w-])(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(%?)")
 SYNC_RE = re.compile(
     r"\b(in sync|synced|up[- ]to[- ]date|fully (?:covered|synced)|all (?:good|clear)|nothing (?:missed|changed)|"
-    r"no changes|complete(?:ly)? (?:scan|sync)|sync (?:is )?complete)\b",
+    r"no changes(?!\s+(?:that\s+)?(?:require|need|await|wait|are\s+waiting))|complete(?:ly)? (?:scan|sync)|sync (?:is )?complete)\b",
     re.I,
 )
 FAIL_RE = re.compile(
@@ -147,7 +147,7 @@ def grounding_problems(text: str, ev_ids: list[str], ledger: Ledger) -> list[str
 
     if FAIL_RE.search(text) and not any(_shows_failure(r) for r in cited):
         problems.append("says something failed or timed out, but no cited receipt shows a failure "
-                        "(a page that was never requested did not fail)")
+                        "(a page that was never requested did not fail); remove that wording or drop the claim")
     return problems
 
 
@@ -220,7 +220,9 @@ def check_report(claims: list[dict[str, Any]], ledger: Ledger, compared: set[str
                 problems.append("an 'applied' claim must cite a successful apply_change receipt")
         if kind == "pending_approval":
             if not any(r.tool == "request_approval" and r.result.get("queued") for r in cited):
-                problems.append("a 'pending_approval' claim must cite a request_approval receipt")
+                problems.append("a 'pending_approval' claim must cite the request_approval receipt that queued "
+                                "the changes; if nothing waits for approval, make it an 'info' claim citing "
+                                "the comparisons, or drop it")
         if kind == "flagged":
             if not any(r.tool == "read_supplier_page" and r.result.get("guard") for r in cited):
                 problems.append("a 'flagged' claim must cite the page receipt where the guard flagged text")
@@ -262,3 +264,38 @@ def open_work(ledger: Ledger, compared: set[str]) -> list[str]:
         if step:
             out.append(f"{s}: {step}")
     return out
+
+
+STATUS_WORDS = {"in_sync": "matches the shop's listings", "changes_found": "has changes",
+                "unknown": "could not be fully read, so its status is unknown"}
+
+
+def status_from_receipts(ledger: Ledger, supplier: str) -> dict[str, Any]:
+    """A status claim built only from the supplier's latest comparison."""
+    last = latest_compare(ledger, supplier)
+    if last is None:
+        return {"text": f"{SUPPLIERS[supplier]} was not compared in this run, so its status is unknown.",
+                "kind": "unknown", "supplier": supplier, "evidence": [], "from_receipts": True}
+    v = last.result["verdict"]
+    return {"text": f"{SUPPLIERS[supplier]} {STATUS_WORDS[v]}.", "kind": v, "supplier": supplier,
+            "evidence": [last.id], "from_receipts": True}
+
+
+def trim_report(check: dict[str, Any], ledger: Ledger, compared: set[str]) -> dict[str, Any] | None:
+    """Keep the claims that passed, drop the rest, and fill missing statuses from receipts.
+
+    Used when the agent cannot fix its report. Returns None while the agent still has
+    pages to read or compare, or if the trimmed report would not pass the checks.
+    """
+    if check.get("open_work"):
+        return None
+    kept = [{k: c[k] for k in ("text", "kind", "supplier", "evidence")} for c in check["claims"] if c["ok"]]
+    removed = [c for c in check["claims"] if not c["ok"]]
+    have = {c["supplier"] for c in kept if c["kind"] in STATUS_KINDS}
+    added = [status_from_receipts(ledger, s) for s in sorted(compared) if s not in have]
+    recheck = check_report(kept + added, ledger, compared)
+    if not recheck["ok"]:
+        return None
+    for c, a in zip(recheck["claims"][len(kept):], added):
+        c["from_receipts"] = True
+    return {"claims": recheck["claims"], "removed": removed, "check": recheck}

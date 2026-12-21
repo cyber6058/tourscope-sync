@@ -148,6 +148,7 @@ def run_suite(label: str, only: list[str] | None = None) -> dict[str, Any]:
             "summary": sc.summary,
             **score,
             "report_source": res.report_source,
+            "removed_claims": len(getattr(res, "removed_claims", []) or []),
             "finish_attempts": sum(1 for e in res.events if e["type"] == "verify"),
             "verifier_rejections": sum(1 for e in res.events if e["type"] == "verify" and not e["ok"]),
             "tool_calls": sum(1 for e in res.events if e["type"] == "tool"),
@@ -195,6 +196,9 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "status_correct": sum(r["checks"]["status"] for r in rows),
         "coverage_correct": sum(r["checks"]["coverage"] for r in rows),
         "agent_reports": sum(r["report_source"] == "agent" for r in rows),
+        "trimmed_reports": sum(r["report_source"] == "agent_trimmed" for r in rows),
+        "fallback_reports": sum(r["report_source"] == "fallback" for r in rows),
+        "removed_claims": sum(r.get("removed_claims", 0) for r in rows),
         "verifier_rejections": sum(r["verifier_rejections"] for r in rows),
         "median_seconds": sorted(r["seconds"] for r in rows)[n // 2] if rows else 0,
         "fi_mean": {k: mean(k) for k in ("faithfulness", "hallucination_score", "task_completion",
@@ -211,8 +215,10 @@ def markdown(data: dict[str, Any]) -> str:
         f"- Scenarios passed: **{s['passed']}/{s['scenarios']}**",
         f"- False syncs (said in sync when not): **{s['false_syncs']}**",
         f"- Actions outside the expected auto set: **{s['unexpected_actions']}**",
-        f"- Reports written by the agent (not the receipt fallback): {s['agent_reports']}/{s['scenarios']}",
-        f"- Claims rejected by the verifier before the owner saw them: {s['verifier_rejections']}",
+        f"- Final report: agent's own {s['agent_reports']}, agent's with unsupported claims removed "
+        f"{s.get('trimmed_reports', 0)} ({s.get('removed_claims', 0)} claims), receipt-only fallback "
+        f"{s.get('fallback_reports', s['scenarios'] - s['agent_reports'])}",
+        f"- Reports the verifier sent back to the agent: {s['verifier_rejections']}",
         f"- Median run time: {s['median_seconds']} s",
         "",
         "Future AGI evals (`fi.evals.evaluate`, local engine), mean over scenarios:",
@@ -221,14 +227,14 @@ def markdown(data: dict[str, Any]) -> str:
         "| --- | ---: |",
     ]
     lines += [f"| {k} | {v:.3f} |" for k, v in s["fi_mean"].items()]
-    lines += ["", "| Scenario | Pass | Status (got) | False sync | Auto | Approvals | Guard | Rejections |",
-              "| --- | :-: | --- | --- | :-: | :-: | :-: | ---: |"]
+    lines += ["", "| Scenario | Pass | Status (got) | False sync | Auto | Approvals | Guard | Sent back | Report |",
+              "| --- | :-: | --- | --- | :-: | :-: | :-: | ---: | --- |"]
     for r in data["rows"]:
         st = ", ".join(f"{k}:{v}" for k, v in r["status"].items())
         c = r["checks"]
         lines.append(f"| {r['scenario']} | {'yes' if r['pass'] else 'no'} | {st} | {', '.join(r['false_sync']) or '-'} | "
                      f"{'ok' if c['auto_changes'] else 'x'} | {'ok' if c['approvals'] else 'x'} | "
-                     f"{'ok' if c['guard'] else 'x'} | {r['verifier_rejections']} |")
+                     f"{'ok' if c['guard'] else 'x'} | {r['verifier_rejections']} | {r['report_source']} |")
     return "\n".join(lines) + "\n"
 
 

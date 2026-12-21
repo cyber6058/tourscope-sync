@@ -253,12 +253,15 @@ function describeTool(e) {
   return [esc(e.name), esc(JSON.stringify(a))];
 }
 
-function renderReport(claims, source) {
+function renderReport(claims, source, removed) {
   const out = [];
   if (source === "fallback") out.push(`<div class="fallback">The agent's report did not pass verification, so these lines were generated from receipts only.</div>`);
+  if (source === "agent_trimmed") out.push(`<div class="fallback">The agent could not support ${removed.length} claim(s), so the verifier removed them. Lines marked “from receipts” were generated from receipts.
+    <details><summary>Removed claims</summary><ul class="problems">${removed.map(r => `<li>“${esc(r.text)}”: ${esc(r.problems.join("; "))}</li>`).join("")}</ul></details></div>`);
   for (const c of claims) {
     out.push(`<div class="claim"><span class="k ${c.kind}">${esc(c.kind.replace("_", " "))}</span>
       ${c.supplier ? `<span class="scenario-note">${esc(SUP[c.supplier] || c.supplier)}</span>` : ""}
+      ${c.from_receipts ? '<span class="scenario-note">from receipts</span>' : ""}
       <div class="txt">${esc(c.text)}</div>
       <div class="ev-ids">${(c.evidence || []).map(rc).join("")} ${c.evidence && c.evidence.length ? '<span class="verified">✓ checked against receipts</span>' : ""}</div></div>`);
   }
@@ -304,7 +307,10 @@ $("runBtn").onclick = async () => {
       addEv("memory", e.t, e.action === "dropped" ? "Memory note dropped" : `Memory: ${esc(e.action)}`, esc(e.note) + (e.why ? ` · ${esc(e.why)}` : ""));
     } else if (e.type === "say") addEv("", e.t, "Model says", esc(e.text));
     else if (e.type === "error") addEv("err", e.t, "Error", esc(e.message));
-    else if (e.type === "done") renderReport(e.claims, e.source);
+    else if (e.type === "trim") addEv("verify-ok", e.t, `Verifier removed ${e.removed.length} unsupported claim(s)`,
+      `<ul class="problems">${e.removed.map(r => `<li>“${esc(r.text.slice(0, 90))}”: ${esc(r.problems.join("; "))}</li>`).join("")}</ul>` +
+      (e.added.length ? `Added from receipts: ${e.added.map(esc).join(" · ")}` : ""));
+    else if (e.type === "done") renderReport(e.claims, e.source, e.removed || []);
     else if (e.type === "result") {
       window.DROPPED = e.dropped || [];
       renderWaterfall(e.spans);

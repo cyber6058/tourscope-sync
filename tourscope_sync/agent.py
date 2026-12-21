@@ -18,7 +18,7 @@ from .scenarios import SUPPLIERS, Scenario, base_storefront
 from .supplier import SupplierAPI, SupplierTimeout
 from .sync import Store
 from .tracing import Tracing, setup
-from .verify import check_report, grounding_problems, latest_compare
+from .verify import check_report, grounding_problems, latest_compare, status_from_receipts, trim_report
 
 SHOP = "Lantern Lane Travel"
 LLM_URL = os.getenv("TS_LLM_BASE_URL", "http://127.0.0.1:8085/v1")
@@ -117,7 +117,7 @@ class RunResult:
     request: str
     plan: list[str]
     report: list[dict[str, Any]]
-    report_source: str  # "agent" | "fallback"
+    report_source: str  # "agent" | "agent_trimmed" (unsupported claims removed) | "fallback"
     verification: list[dict[str, Any]]
     events: list[dict[str, Any]]
     ledger: Ledger
@@ -130,11 +130,13 @@ class RunResult:
     usage: dict[str, int] = field(default_factory=dict)
     seconds: float = 0.0
     error: str | None = None
+    removed_claims: list[dict[str, Any]] = field(default_factory=list)
 
     def to_json(self) -> dict[str, Any]:
         return {
             "run_id": self.run_id, "scenario": self.scenario, "request": self.request, "plan": self.plan,
-            "report_source": self.report_source, "report": self.report, "verification": self.verification,
+            "report_source": self.report_source, "report": self.report, "removed_claims": self.removed_claims,
+            "verification": self.verification,
             "events": self.events, "receipts": [r.public() for r in self.ledger.receipts.values()],
             "listings": self.store.rows(), "changes": [c.public() for c in self.store.changes.values()],
             "audit": self.store.audit, "memory_added": self.memory.added, "memory_dropped": self.dropped_notes, "guard": self.guard_records,
@@ -165,6 +167,7 @@ class Agent:
         self.page_attempts: dict[tuple[str, int], int] = {}
         self.compared: set[str] = set()
         self.finish_attempts = 0
+        self.last_claims_key: str | None = None
         self.notes: list[dict[str, Any]] = []
         self.dropped_notes: list[dict[str, Any]] = []
         self.final: dict[str, Any] | None = None
@@ -262,6 +265,9 @@ class Agent:
 
     def _finish(self, claims: list[dict[str, Any]]) -> dict[str, Any]:
         self.finish_attempts += 1
+        key = json.dumps([[c.get("text"), c.get("kind"), c.get("supplier"), c.get("evidence")] for c in claims],
+                         sort_keys=True, default=str)
+        repeated, self.last_claims_key = key == self.last_claims_key, key
         with self.tracing.span("verify_report", "EVALUATOR", inputs=claims) as sp:
             check = check_report(claims, self.ledger, self.compared)
             self.tracing.output(sp, check)
@@ -269,10 +275,21 @@ class Agent:
         if check["ok"]:
             self.final = {"source": "agent", "claims": check["claims"], "check": check}
             return {"accepted": True}
+        if repeated or self.finish_attempts >= MAX_FINISH_ATTEMPTS:
+            # The agent cannot fix these claims: publish the ones that passed, not the ones that failed.
+            with self.tracing.span("trim_report", "EVALUATOR", inputs=check) as sp:
+                trimmed = trim_report(check, self.ledger, self.compared)
+                self.tracing.output(sp, trimmed or {"trimmed": False, "open_work": check.get("open_work")})
+            if trimmed:
+                self.final = {"source": "agent_trimmed", **trimmed}
+                self.emit("trim", removed=[{"text": c["text"], "problems": c["problems"]} for c in trimmed["removed"]],
+                          added=[c["text"] for c in trimmed["claims"] if c.get("from_receipts")])
+                return {"accepted": True, "removed_claims": len(trimmed["removed"])}
         bad = [{"claim": c["index"], "problems": c["problems"]} for c in check["claims"] if not c["ok"]]
         out = {"accepted": False, "problems": bad, "report_problems": check["report_problems"],
                "attempts_left": MAX_FINISH_ATTEMPTS - self.finish_attempts,
-               "hint": "Fix only these claims and call finish again with the full list."}
+               "hint": "Fix only these claims and call finish again with the full list. Drop a claim you "
+                       "cannot support. If the same list comes back unchanged, the failing claims are removed."}
         if check.get("open_work"):
             out["open_work"] = check["open_work"]
             out["hint"] = ("Do the open_work first with tools: read the pages, then compare_catalog. "
@@ -339,14 +356,15 @@ class Agent:
                                        "claims": [c["text"] for c in self.final["claims"]]})
         self.tracing.flush()
         spans = self.tracing.spans_for(int(trace_id, 16))
-        self.emit("done", source=self.final["source"], claims=self.final["claims"])
+        removed = [{"text": c["text"], "problems": c["problems"]} for c in self.final.get("removed", [])]
+        self.emit("done", source=self.final["source"], claims=self.final["claims"], removed=removed)
         return RunResult(
             run_id=run_id, scenario=self.scenario.name, request=request, plan=self.plan,
             report=self.final["claims"], report_source=self.final["source"],
             verification=[e["check"] for e in self.events if e["type"] == "verify"],
             events=self.events, ledger=self.ledger, store=self.store, memory=self.memory,
             guard_records=self.guard_records, dropped_notes=self.dropped_notes, trace_id=trace_id, spans=spans, usage=self.usage,
-            seconds=round(time.time() - self.t0, 1), error=error,
+            seconds=round(time.time() - self.t0, 1), error=error, removed_claims=removed,
         )
 
     def commit_notes(self) -> None:
@@ -370,15 +388,4 @@ class Agent:
     def fallback_claims(self) -> list[dict[str, Any]]:
         """Statements built only from receipts, used when the agent's report fails checks."""
         out = [{"text": FALLBACK_NOTE, "kind": "info", "supplier": None, "evidence": [], "ok": True}]
-        for sup in SUPPLIERS:
-            last = latest_compare(self.ledger, sup)
-            if last is None:
-                out.append({"text": f"{SUPPLIERS[sup]} was not compared in this run, so its status is unknown.",
-                            "kind": "unknown", "supplier": sup, "evidence": [], "ok": True})
-                continue
-            v = last.result["verdict"]
-            words = {"in_sync": "matches the shop's listings", "changes_found": "has changes",
-                     "unknown": "could not be fully read, so its status is unknown"}[v]
-            out.append({"text": f"{SUPPLIERS[sup]} {words}.", "kind": v, "supplier": sup,
-                        "evidence": [last.id], "ok": True})
-        return out
+        return out + [{**status_from_receipts(self.ledger, sup), "ok": True} for sup in SUPPLIERS]

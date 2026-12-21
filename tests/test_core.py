@@ -7,7 +7,7 @@ from tourscope_sync.memory import Memory
 from tourscope_sync.scenarios import SCENARIOS, base_storefront, get_scenario
 from tourscope_sync.supplier import SupplierAPI, SupplierTimeout
 from tourscope_sync.sync import Store
-from tourscope_sync.verify import _asserts_sync, check_report, grounding_problems
+from tourscope_sync.verify import _asserts_sync, check_report, grounding_problems, trim_report
 
 PREFIX = {"H": "harbor", "R": "rail", "S": "spring"}
 
@@ -247,6 +247,36 @@ class Verifier(unittest.TestCase):
     def test_missing_status_is_reported(self):
         res = check_report(self.good()[:2], self.ledger, self.compared)
         self.assertIn("spring", " ".join(res["report_problems"]))
+
+    def test_no_changes_awaiting_approval_is_not_a_sync_claim(self):
+        # From eval v2, clean: "No changes require owner approval." was sent as pending_approval.
+        self.assertFalse(_asserts_sync("No changes require owner approval."))
+        self.assertTrue(_asserts_sync("Rail: no changes."))
+
+    def test_trim_keeps_supported_claims_and_fills_statuses_from_receipts(self):
+        claims = self.good()
+        claims[2] = self.claim("Springs page 2 timed out.", "in_sync", "spring", [self.out["spring"].id])
+        claims.append(self.claim("Harbor had 3 timeouts.", "info", None, [self.out["harbor"].id]))
+        check = check_report(claims, self.ledger, self.compared)
+        self.assertFalse(check["ok"])
+        t = trim_report(check, self.ledger, self.compared)
+        self.assertIsNotNone(t)
+        self.assertTrue(t["check"]["ok"])
+        self.assertEqual(len(t["removed"]), 2)
+        texts = [c["text"] for c in t["claims"]]
+        self.assertIn("Harbor matches the shop.", texts)
+        self.assertIn("Beitou Springs Co. matches the shop's listings.", texts)
+        self.assertTrue(all(not c.get("from_receipts") or c["supplier"] == "spring" for c in t["claims"]))
+
+    def test_no_trim_while_pages_are_left_to_read(self):
+        sc = get_scenario("clean")
+        api, ledger = SupplierAPI(sc), Ledger()
+        store = Store.from_rows(base_storefront(), {})
+        scan(api, ledger, "rail", pages=2)
+        rec = ledger.add("compare_catalog", {"supplier": "rail"}, store.compare("rail", ledger))
+        bad = {"text": "Rail is fine.", "kind": "in_sync", "supplier": "rail", "evidence": [rec.id]}
+        check = check_report([bad], ledger, {"rail"})
+        self.assertIsNone(trim_report(check, ledger, {"rail"}))
 
     def test_negated_sync_is_not_a_claim(self):
         self.assertFalse(_asserts_sync("Rail cannot be confirmed in sync until page 3 is read."))

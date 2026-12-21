@@ -190,17 +190,14 @@ def check_report(claims: list[dict[str, Any]], ledger: Ledger, compared: set[str
                 else:
                     if last.id not in ev_ids:
                         problems.append(f"cite the latest comparison for {supplier}: {last.id}")
-                    if last.result.get("verdict") != kind:
-                        msg = f"{supplier} verdict is {last.result.get('verdict')!r} in {last.id}, not {kind!r}"
-                        if last.result.get("pages_never_requested"):
-                            msg += f"; the scan is unfinished: {last.result.get('next_action')}, then compare again"
-                        problems.append(msg)
+                    step = next_step(ledger, supplier)
+                    if step:
+                        problems.append(f"{supplier} is not ready to report: {step}")
+                    elif last.result.get("verdict") != kind:
+                        problems.append(
+                            f"{supplier} verdict is {last.result.get('verdict')!r} in {last.id}, not {kind!r}")
                     if supplier in covered:
                         problems.append(f"{supplier} already has a status claim; give exactly one")
-                    never = last.result.get("pages_never_requested") or []
-                    if kind == "unknown" and never:
-                        problems.append(f"{supplier} page {never[0]} was never requested; read it and compare "
-                                        "again before reporting unknown")
                 covered.add(supplier)
 
         phrases = _sync_phrases(text)
@@ -243,11 +240,25 @@ def check_report(claims: list[dict[str, Any]], ledger: Ledger, compared: set[str
             "open_work": open_work(ledger, compared)}
 
 
+def next_step(ledger: Ledger, supplier: str) -> str | None:
+    """Work the agent can still do before a status for this supplier means anything."""
+    last = latest_compare(ledger, supplier)
+    if last is None:
+        return None
+    after = [r.id for r in ledger.by_tool("read_supplier_page")
+             if r.args.get("supplier") == supplier and int(r.id[1:]) > int(last.id[1:])]
+    if after:
+        return (f"pages were read after the comparison {last.id} ({', '.join(after)}); "
+                f"call compare_catalog for {supplier} again and cite the new receipt")
+    if last.result.get("pages_never_requested"):
+        return f"{last.result.get('next_action')}, then call compare_catalog for {supplier} again"
+    return None
+
+
 def open_work(ledger: Ledger, compared: set[str]) -> list[str]:
-    """Pages the agent could still read: never requested, per each supplier's latest comparison."""
     out = []
     for s in sorted(compared):
-        last = latest_compare(ledger, s)
-        if last is not None and last.result.get("pages_never_requested"):
-            out.append(f"{s}: {last.result.get('next_action')}, then compare_catalog again")
+        step = next_step(ledger, s)
+        if step:
+            out.append(f"{s}: {step}")
     return out

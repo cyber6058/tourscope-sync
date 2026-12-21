@@ -235,6 +235,11 @@ def check_report(claims: list[dict[str, Any]], ledger: Ledger, compared: set[str
     if missing_status:
         report_problems.append("give one status claim (in_sync, changes_found or unknown) for: "
                                + ", ".join(missing_status))
+    reported = {e for r in results if r["ok"] for e in r["evidence"]}
+    for r in unreported_actions(ledger, reported):
+        what = "the change it applied" if r.tool == "apply_change" else "the changes waiting for the owner"
+        kind = "applied" if r.tool == "apply_change" else "pending_approval"
+        report_problems.append(f"tell the owner about {what} in {r.id}: add a '{kind}' claim citing {r.id}")
     ok = all(r["ok"] for r in results) and not report_problems and bool(results)
     if not results:
         report_problems.append("the report has no claims")
@@ -293,9 +298,45 @@ def trim_report(check: dict[str, Any], ledger: Ledger, compared: set[str]) -> di
     removed = [c for c in check["claims"] if not c["ok"]]
     have = {c["supplier"] for c in kept if c["kind"] in STATUS_KINDS}
     added = [status_from_receipts(ledger, s) for s in sorted(compared) if s not in have]
+    cited = {e for c in kept for e in c["evidence"]}
+    added += [action_from_receipt(r) for r in unreported_actions(ledger, cited)]
     recheck = check_report(kept + added, ledger, compared)
     if not recheck["ok"]:
         return None
-    for c, a in zip(recheck["claims"][len(kept):], added):
+    for c in recheck["claims"][len(kept):]:
         c["from_receipts"] = True
     return {"claims": recheck["claims"], "removed": removed, "check": recheck}
+
+
+def action_receipts(ledger: Ledger) -> list:
+    """Receipts of actions the owner must hear about: applied changes and queued approvals."""
+    return sorted([r for r in ledger.by_tool("apply_change") if r.result.get("ok")]
+                  + [r for r in ledger.by_tool("request_approval") if r.result.get("queued")],
+                  key=lambda r: int(r.id[1:]))
+
+
+def unreported_actions(ledger: Ledger, cited: set[str]) -> list:
+    return [r for r in action_receipts(ledger) if r.id not in cited]
+
+
+KIND_WORDS = {"price_change": "price change", "retired": "paused, retired by the supplier",
+              "sold_out": "paused, sold out", "currency_change": "paused, the supplier changed currency",
+              "missing": "listing absent from the supplier catalog", "new_offer": "new supplier offer"}
+
+
+def _change_words(ch: dict[str, Any]) -> str:
+    words = f"{ch['change_id']} {ch['supplier_id']}: {KIND_WORDS.get(ch['kind'], ch['kind'])}"
+    b, a = ch.get("before") or {}, ch.get("after") or {}
+    if ch["kind"] == "price_change" and "cost" in b and "cost" in a:
+        words += f", cost {b['cost']} to {a['cost']}, price {b.get('price')} to {a.get('price')}"
+    return words
+
+
+def action_from_receipt(r) -> dict[str, Any]:
+    """A claim built only from an action receipt."""
+    if r.tool == "apply_change":
+        return {"text": f"Applied {_change_words(r.result['applied'])}.", "kind": "applied", "supplier": None,
+                "evidence": [r.id], "from_receipts": True}
+    items = "; ".join(_change_words(ch) for ch in r.result["queued"])
+    return {"text": f"Waiting for the owner: {items}.", "kind": "pending_approval", "supplier": None,
+            "evidence": [r.id], "from_receipts": True}

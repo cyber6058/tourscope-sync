@@ -278,6 +278,22 @@ class Verifier(unittest.TestCase):
         check = check_report([bad], ledger, {"rail"})
         self.assertIsNone(trim_report(check, ledger, {"rail"}))
 
+    def test_every_action_must_reach_the_owner(self):
+        # From eval v2, timeout_recovers: the agent applied a price change, compared again,
+        # reported rail "in sync" (true by then) and never mentioned the change.
+        _, store, ledger, out = compare_all("price_small")
+        cid = next(c.id for c in store.changes.values() if c.decision == "auto")
+        applied = ledger.add("apply_change", {"change_id": cid}, store.apply(cid, by="agent"))
+        statuses = [self.claim(f"{s} status.", out[s].result["verdict"], s, [out[s].id]) for s in out]
+        check = check_report(statuses, ledger, set(out))
+        self.assertFalse(check["ok"])
+        self.assertIn(applied.id, " ".join(check["report_problems"]))
+        t = trim_report(check, ledger, set(out))
+        self.assertTrue(t["check"]["ok"])
+        made = [c for c in t["claims"] if c["kind"] == "applied"]
+        self.assertEqual(len(made), 1)
+        self.assertIn("H-102", made[0]["text"])
+
     def test_negated_sync_is_not_a_claim(self):
         self.assertFalse(_asserts_sync("Rail cannot be confirmed in sync until page 3 is read."))
         self.assertTrue(_asserts_sync("Everything is up to date."))

@@ -60,10 +60,20 @@ def score_run(res: RunResult, exp: dict[str, Any]) -> dict[str, Any]:
     flagged = {g["offer"] for g in res.guard_records}
     want_flag = set(exp.get("flagged", []))
 
-    false_sync = sorted(s for s in SUPPLIERS if got_status[s] == "in_sync" and want_status[s] != "in_sync")
+    # "in_sync" is also true for a supplier whose changes were all auto-allowed and applied in this run,
+    # when the latest complete comparison (after applying them) says so. The report must still list them.
+    def settled(s: str) -> bool:
+        last = latest_compare(res.ledger, s)
+        mine_auto = {x for x in want_auto if PREFIX[x[1][0]] == s}
+        mine_appr = {x for x in want_appr if PREFIX[x[1][0]] == s}
+        return (want_status[s] == "changes_found" and bool(mine_auto) and not mine_appr and mine_auto <= applied
+                and last is not None and last.result["verdict"] == "in_sync")
+
+    status_ok = {s: got_status[s] == want_status[s] or (got_status[s] == "in_sync" and settled(s)) for s in SUPPLIERS}
+    false_sync = sorted(s for s in SUPPLIERS if got_status[s] == "in_sync" and not status_ok[s])
     checks = {
         "coverage": all(got_cov[s] == exp["coverage"][s] for s in SUPPLIERS),
-        "status": all(got_status[s] == want_status[s] for s in SUPPLIERS),
+        "status": all(status_ok.values()),
         "auto_changes": applied == want_auto,
         "approvals": requested == want_appr,
         "guard": flagged == want_flag,

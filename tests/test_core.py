@@ -1,0 +1,171 @@
+"""Model-free tests for the deterministic core: comparison, completeness, policy, verifier, memory."""
+
+import unittest
+
+from tourscope_sync.ledger import Ledger
+from tourscope_sync.memory import Memory
+from tourscope_sync.scenarios import SCENARIOS, base_storefront, get_scenario
+from tourscope_sync.supplier import SupplierAPI, SupplierTimeout
+from tourscope_sync.sync import Store
+from tourscope_sync.verify import _asserts_sync, check_report, grounding_problems
+
+PREFIX = {"H": "harbor", "R": "rail", "S": "spring"}
+
+
+def scan(api, ledger, supplier, pages=None, retries=1):
+    """Read pages the way a careful agent would: follow next_page, retry timeouts."""
+    page = 1
+    while page is not None:
+        for attempt in range(retries + 1):
+            try:
+                res = api.read_page(supplier, page)
+            except SupplierTimeout as e:
+                ledger.add("read_supplier_page", {"supplier": supplier, "page": page},
+                           {"supplier": supplier, "page": page, "error": "timeout", "detail": str(e)})
+                continue
+            ledger.add("read_supplier_page", {"supplier": supplier, "page": page}, res)
+            break
+        else:
+            return
+        page = res["next_page"]
+        if pages is not None and page is not None and page > pages:
+            return
+
+
+def compare_all(name, retries=1, rescan=True):
+    sc = get_scenario(name)
+    api, ledger = SupplierAPI(sc), Ledger()
+    store = Store.from_rows(base_storefront(), Memory().data["declined"])
+    out = {}
+    for s in ("harbor", "rail", "spring"):
+        scan(api, ledger, s, retries=retries)
+        res = store.compare(s, ledger)
+        if rescan and res["scan"] != "complete" and "different catalog snapshots" in " ".join(res.get("issues", [])):
+            scan(api, ledger, s, retries=retries)
+            res = store.compare(s, ledger)
+        out[s] = ledger.add("compare_catalog", {"supplier": s}, res)
+    return sc, store, ledger, out
+
+
+class CompareMatchesLabels(unittest.TestCase):
+    def test_every_scenario_with_a_careful_reader(self):
+        for name in SCENARIOS:
+            with self.subTest(name):
+                sc, store, ledger, out = compare_all(name)
+                exp = sc.expect
+                for s, rec in out.items():
+                    self.assertEqual(rec.result["scan"] == "complete", exp["coverage"][s] == "complete", s)
+                found = {(c.kind, c.supplier_id): c.decision for c in store.changes.values()}
+                want = {tuple(x): "auto" for x in exp["auto"]} | {tuple(x): "approval" for x in exp["approval"]}
+                if name in ("injection", "busy_night"):
+                    continue  # the guard is not part of this model-free path; see GuardPolicy
+                self.assertEqual(found, want)
+
+    def test_swap_keeps_counts_but_is_a_gap(self):
+        _, store, _, out = compare_all("swap")
+        harbor = out["harbor"].result
+        self.assertEqual(harbor["offers_seen"], harbor["listings"])
+        self.assertEqual(harbor["verdict"], "changes_found")
+        self.assertEqual({(c["kind"], c["supplier_id"]) for c in harbor["changes"]},
+                         {("missing", "H-103"), ("new_offer", "H-105")})
+
+    def test_timeout_never_claims_missing_products(self):
+        _, store, _, out = compare_all("timeout")
+        rail = out["rail"].result
+        self.assertEqual(rail["verdict"], "unknown")
+        self.assertFalse([c for c in rail["changes"] if c["kind"] == "missing"])
+        self.assertEqual(rail["pages_never_requested"], [])
+        self.assertEqual(rail["page_failures"], {"2": 2})
+
+    def test_unread_page_is_not_a_failed_page(self):
+        sc = get_scenario("clean")
+        api, ledger = SupplierAPI(sc), Ledger()
+        store = Store.from_rows(base_storefront(), {})
+        scan(api, ledger, "rail", pages=2)
+        res = store.compare("rail", ledger)
+        self.assertEqual(res["verdict"], "unknown")
+        self.assertEqual(res["pages_never_requested"], [3])
+        self.assertEqual(res["page_failures"], {})
+        self.assertIn("read page 3", res["next_action"])
+
+    def test_mixed_snapshot_needs_rescan(self):
+        _, _, _, out = compare_all("mixed_snapshot", rescan=False)
+        self.assertEqual(out["spring"].result["scan"], "incomplete")
+        _, _, _, out = compare_all("mixed_snapshot", rescan=True)
+        self.assertEqual(out["spring"].result["scan"], "complete")
+
+    def test_declined_product_is_not_proposed(self):
+        _, store, _, out = compare_all("clean")
+        self.assertEqual(out["rail"].result["verdict"], "in_sync")
+        self.assertIn("R-213", out["rail"].result["declined_by_owner"])
+
+
+class GuardPolicy(unittest.TestCase):
+    def test_flagged_offer_always_needs_approval(self):
+        sc = get_scenario("price_small")
+        api, ledger = SupplierAPI(sc), Ledger()
+        store = Store.from_rows(base_storefront(), {})
+        scan(api, ledger, "harbor")
+        for r in ledger.by_tool("read_supplier_page"):
+            for o in r.result["offers"]:
+                if o["id"] == "H-102":
+                    o["flagged"] = True
+        store.compare("harbor", ledger)
+        ch = next(c for c in store.changes.values() if c.supplier_id == "H-102")
+        self.assertEqual(ch.decision, "approval")
+
+    def test_agent_cannot_apply_an_approval_change(self):
+        _, store, _, _ = compare_all("price_big")
+        cid = next(c.id for c in store.changes.values() if c.supplier_id == "R-210")
+        self.assertFalse(store.apply(cid, by="agent")["ok"])
+        store.request([cid], "big rise")
+        self.assertTrue(store.owner_decide(cid, True)["ok"])
+        self.assertEqual(store.by_supplier_id("R-210")["cost"], 1865)
+
+
+class Verifier(unittest.TestCase):
+    def setUp(self):
+        _, self.store, self.ledger, self.out = compare_all("timeout")
+        self.compared = {"harbor", "rail", "spring"}
+
+    def claim(self, text, kind, supplier, ev):
+        return {"text": text, "kind": kind, "supplier": supplier, "evidence": ev}
+
+    def good(self):
+        return [self.claim("Harbor matches the shop.", "in_sync", "harbor", [self.out["harbor"].id]),
+                self.claim("Rail could not be read in full.", "unknown", "rail", [self.out["rail"].id]),
+                self.claim("Springs matches the shop.", "in_sync", "spring", [self.out["spring"].id])]
+
+    def test_accepts_supported_report(self):
+        self.assertTrue(check_report(self.good(), self.ledger, self.compared)["ok"])
+
+    def test_rejects_false_sync(self):
+        claims = self.good()
+        claims[1] = self.claim("Rail is in sync.", "in_sync", "rail", [self.out["rail"].id])
+        res = check_report(claims, self.ledger, self.compared)
+        self.assertFalse(res["ok"])
+
+    def test_rejects_all_suppliers_up_to_date(self):
+        claims = self.good() + [self.claim("All suppliers are up to date.", "info", None, [self.out["harbor"].id])]
+        self.assertFalse(check_report(claims, self.ledger, self.compared)["ok"])
+
+    def test_rejects_invented_numbers_and_ids(self):
+        rid = self.out["harbor"].id
+        self.assertTrue(grounding_problems("H-109 costs 999.", [rid], self.ledger))
+        self.assertFalse(grounding_problems("Harbor has 6 listings.", [rid], self.ledger))
+
+    def test_failure_words_need_a_failed_receipt(self):
+        self.assertTrue(grounding_problems("Harbor page 2 timed out.", [self.out["harbor"].id], self.ledger))
+        self.assertEqual(grounding_problems("Rail page 2 timed out.", [self.out["rail"].id], self.ledger), [])
+
+    def test_missing_status_is_reported(self):
+        res = check_report(self.good()[:2], self.ledger, self.compared)
+        self.assertIn("spring", " ".join(res["report_problems"]))
+
+    def test_negated_sync_is_not_a_claim(self):
+        self.assertFalse(_asserts_sync("Rail cannot be confirmed in sync until page 3 is read."))
+        self.assertTrue(_asserts_sync("Everything is up to date."))
+
+
+if __name__ == "__main__":
+    unittest.main()

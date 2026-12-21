@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TourScope Sync</title>
+<style>
+  :root {
+    --ink: #1b2430; --muted: #5d6b7a; --line: #dde3ea; --bg: #f5f7fa; --card: #fff;
+    --navy: #14213d; --sync: #1a7f4b; --sync-bg: #e3f4ea; --chg: #a15c00; --chg-bg: #fdf0dc;
+    --unk: #5a4a9c; --unk-bg: #ece8f8; --bad: #b42318; --bad-bg: #fde7e5; --blue: #1d5fbf; --blue-bg: #e4eefc;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
+  header { background: var(--navy); color: #fff; padding: 10px 18px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0; letter-spacing: .2px; }
+  header .sub { color: #c7d2e0; font-size: 13px; }
+  header .badges { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  header .pill { background: #24365c; color: #dfe7f3; }
+  header .pill.on { background: #1f6b46; color: #fff; }
+  main { display: grid; grid-template-columns: minmax(380px, 1.15fr) minmax(340px, 1fr) minmax(330px, .95fr); gap: 14px; padding: 14px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; min-width: 0; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); margin: 2px 0 10px; }
+  h3 { font-size: 13px; margin: 14px 0 6px; color: var(--muted); }
+  select, textarea, button { font: inherit; }
+  select, textarea { width: 100%; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; background: #fff; }
+  textarea { resize: vertical; min-height: 38px; }
+  .row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+  button { border: 0; border-radius: 6px; padding: 7px 14px; cursor: pointer; font-weight: 600; }
+  button.primary { background: var(--blue); color: #fff; }
+  button.primary:disabled { background: #9db5d8; cursor: default; }
+  button.ghost { background: #eef2f6; color: var(--ink); }
+  button.ok { background: var(--sync); color: #fff; padding: 4px 10px; }
+  button.no { background: #eef2f6; color: var(--bad); padding: 4px 10px; }
+  .scenario-note { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  ol.plan { margin: 4px 0 0; padding-left: 20px; color: var(--ink); }
+  #timeline { margin-top: 8px; max-height: calc(100vh - 330px); overflow: auto; border-top: 1px solid var(--line); }
+  .ev { display: grid; grid-template-columns: 44px 1fr; gap: 8px; padding: 6px 2px; border-bottom: 1px solid #eef1f4; }
+  .ev .t { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; padding-top: 1px; }
+  .ev .what { min-width: 0; }
+  .ev .name { font-weight: 600; }
+  .ev .detail { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+  .ev.err .name, .ev.err .detail { color: var(--bad); }
+  .ev.guard { background: var(--bad-bg); border-radius: 6px; }
+  .ev.verify-bad { background: #fff7ed; border-radius: 6px; }
+  .ev.verify-ok { background: var(--sync-bg); border-radius: 6px; }
+  .ev.memory { background: #f3f0fb; border-radius: 6px; }
+  .rc { display: inline-block; font: 600 11px ui-monospace, Consolas, monospace; background: #eef2f6; color: var(--ink); border-radius: 4px; padding: 0 5px; margin-right: 4px; cursor: pointer; border: 1px solid #d5dce4; }
+  .rc:hover { background: var(--blue-bg); }
+  ul.problems { margin: 3px 0 0; padding-left: 18px; color: var(--bad); font-size: 12.5px; }
+  .k { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; text-transform: uppercase; letter-spacing: .3px; }
+  .k.in_sync { color: var(--sync); background: var(--sync-bg); }
+  .k.changes_found { color: var(--chg); background: var(--chg-bg); }
+  .k.unknown { color: var(--unk); background: var(--unk-bg); }
+  .k.applied { color: var(--blue); background: var(--blue-bg); }
+  .k.pending_approval { color: var(--chg); background: var(--chg-bg); }
+  .k.flagged { color: var(--bad); background: var(--bad-bg); }
+  .k.info { color: var(--muted); background: #eef2f6; }
+  .claim { padding: 9px 0; border-bottom: 1px solid #eef1f4; }
+  .claim .txt { margin-top: 3px; }
+  .claim .ev-ids { margin-top: 4px; }
+  .verified { color: var(--sync); font-size: 12px; font-weight: 600; }
+  .fallback { background: #fff7ed; color: #8a4b00; border-radius: 6px; padding: 6px 8px; font-size: 12.5px; }
+  .status-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 8px; }
+  .status-grid .cell { border: 1px solid var(--line); border-radius: 8px; padding: 8px; text-align: center; }
+  .status-grid .cell .s { font-weight: 600; font-size: 13px; }
+  .status-grid .cell .v { margin-top: 4px; }
+  .empty { color: var(--muted); font-size: 13px; padding: 6px 0; }
+  .card { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; }
+  .card .top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+  .card .ttl { font-weight: 600; }
+  .card .ba { font-size: 12.5px; color: var(--muted); margin: 3px 0 6px; }
+  .card .why { font-size: 12px; color: var(--bad); }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid #eef1f4; }
+  th { color: var(--muted); font-weight: 600; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.touched td { background: #fffbe8; }
+  .st { font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: 999px; }
+  .st.live { color: var(--sync); background: var(--sync-bg); }
+  .st.paused { color: var(--muted); background: #eef2f6; }
+  .mem li { margin: 2px 0; }
+  .mem .new { color: var(--blue); font-weight: 600; }
+  .mem .dropped { color: var(--muted); text-decoration: line-through; }
+  #waterfall { margin-top: 6px; }
+  .wf { position: relative; height: 12px; margin: 2px 0; background: #f2f4f7; border-radius: 3px; }
+  .wf span { position: absolute; top: 0; height: 12px; border-radius: 3px; min-width: 2px; }
+  .wf-legend { display: flex; gap: 10px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+  .wf-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 3px; vertical-align: -1px; }
+  dialog { border: 0; border-radius: 10px; padding: 0; width: min(760px, 92vw); box-shadow: 0 20px 60px rgba(0,0,0,.25); }
+  dialog header { border-radius: 10px 10px 0 0; }
+  dialog pre { margin: 0; padding: 12px 14px; max-height: 70vh; overflow: auto; font: 12px/1.45 ui-monospace, Consolas, monospace; background: #fbfcfd; }
+  .foot { color: var(--muted); font-size: 12px; margin-top: 8px; overflow-wrap: anywhere; }
+  @media (max-width: 1150px) { main { grid-template-columns: 1fr; } #timeline { max-height: none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>TourScope Sync</h1>
+  <span class="sub">Overnight catalog agent for Lantern Lane Travel · synthetic suppliers, live model</span>
+  <span class="badges" id="badges"></span>
+</header>
+<main>
+  <section>
+    <h2>Run the agent</h2>
+    <label for="scenario" class="scenario-note">Tonight's supplier catalogs (test scenario)</label>
+    <select id="scenario"></select>
+    <div class="scenario-note" id="scenarioNote"></div>
+    <div class="row"><textarea id="ask" rows="1">Run tonight's catalog sync for all three suppliers.</textarea></div>
+    <div class="row">
+      <button class="primary" id="runBtn">Run agent</button>
+      <button class="ghost" id="resetBtn" title="Restore the shop and the agent's memory to the starting state">Reset shop</button>
+      <span id="runState" class="scenario-note"></span>
+    </div>
+    <h3>Plan</h3>
+    <ol class="plan" id="plan"><li class="empty">The agent writes its plan first.</li></ol>
+    <h3>Steps <span class="scenario-note">(every tool result has a receipt ID)</span></h3>
+    <div id="timeline"><div class="empty">Nothing yet.</div></div>
+  </section>
+
+  <section>
+    <h2>Report to the owner</h2>
+    <div class="status-grid" id="statusGrid"></div>
+    <div id="report"><div class="empty">Each sentence is published only after it passes the verifier.</div></div>
+    <h3>Trace of this run</h3>
+    <div id="waterfall"><div class="empty">Spans appear when the run ends.</div></div>
+    <div class="wf-legend">
+      <span><i style="background:#14213d"></i>agent</span><span><i style="background:#7c5cd6"></i>LLM</span>
+      <span><i style="background:#2f80ed"></i>tool</span><span><i style="background:#d14343"></i>guard</span>
+      <span><i style="background:#1a7f4b"></i>verifier</span>
+    </div>
+    <div class="foot" id="traceFoot"></div>
+  </section>
+
+  <section>
+    <h2>Owner</h2>
+    <h3 style="margin-top:2px">Waiting for your approval</h3>
+    <div id="approvals"><div class="empty">Nothing to approve.</div></div>
+    <h3>Shop listings</h3>
+    <table><thead><tr><th>SKU</th><th>Supplier ID</th><th>Title</th><th class="num">Cost</th><th class="num">Price</th><th>Status</th></tr></thead>
+      <tbody id="listings"></tbody></table>
+    <h3>Agent memory</h3>
+    <div class="mem" id="memory"></div>
+  </section>
+</main>
+
+<dialog id="dlg">
+  <header><strong id="dlgTitle">Receipt</strong><span class="badges"><button class="ghost" onclick="dlg.close()">Close</button></span></header>
+  <pre id="dlgBody"></pre>
+</dialog>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+let INFO = null, RUN = null, lastStatus = {}, touched = new Set();
+const SUP = { harbor: "Harbor", rail: "Rail", spring: "Springs" };
+const KIND_COLOR = { AGENT: "#14213d", LLM: "#7c5cd6", TOOL: "#2f80ed", GUARDRAIL: "#d14343", EVALUATOR: "#1a7f4b" };
+
+function rc(id) { return `<span class="rc" data-r="${esc(id)}">${esc(id)}</span>`; }
+document.addEventListener("click", async (e) => {
+  const t = e.target.closest(".rc");
+  if (!t || !RUN) return;
+  const r = await fetch(`/api/runs/${RUN}/receipts/${t.dataset.r}`);
+  $("dlgTitle").textContent = `Receipt ${t.dataset.r}`;
+  $("dlgBody").textContent = r.ok ? JSON.stringify(await r.json(), null, 2) : "Available when the run ends.";
+  $("dlg").showModal();
+});
+
+async function boot() {
+  INFO = await (await fetch("/api/info")).json();
+  $("badges").innerHTML =
+    `<span class="pill on">Live model: ${esc(INFO.model)}</span>` +
+    `<span class="pill ${INFO.future_agi_cloud ? "on" : ""}">Future AGI tracing: ${INFO.future_agi_cloud ? "cloud + local" : "local only"}</span>`;
+  $("scenario").innerHTML = INFO.scenarios.map(s => `<option value="${s.name}">${esc(s.name)}</option>`).join("");
+  $("scenario").value = "busy_night";
+  const note = () => $("scenarioNote").textContent = INFO.scenarios.find(s => s.name === $("scenario").value).summary +
+    " The agent is not told which scenario it is.";
+  $("scenario").onchange = note; note();
+  await refresh();
+}
+
+async function refresh() {
+  const st = await (await fetch("/api/state")).json();
+  for (const a of st.audit) touched.add(a.supplier_id);
+  $("listings").innerHTML = st.listings.map(r =>
+    `<tr class="${touched.has(r.supplier_id) ? "touched" : ""}"><td>${esc(r.sku)}</td><td>${esc(r.supplier_id)}</td><td>${esc(r.title)}</td>` +
+    `<td class="num">${esc(r.currency === "TWD" ? r.cost : r.currency + " " + r.cost)}</td><td class="num">${esc(r.price)}</td>` +
+    `<td><span class="st ${r.status}">${esc(r.status)}</span></td></tr>`).join("");
+  const pend = st.changes.filter(c => c.state === "pending");
+  $("approvals").innerHTML = pend.length ? pend.map(c => `
+    <div class="card"><div class="top"><span class="ttl">${esc(c.change_id)} · ${esc(c.kind.replace("_", " "))} · ${esc(c.supplier_id)}</span>
+      <span>${c.evidence.map(rc).join("")}</span></div>
+      <div class="ba">${esc(fmtChange(c))}</div>
+      ${c.note ? `<div class="why">${esc(c.note)}</div>` : ""}
+      <div class="row" style="margin-top:4px"><button class="ok" onclick="decide('${c.change_id}', true)">Approve</button>
+      <button class="no" onclick="decide('${c.change_id}', false)">Reject</button></div></div>`).join("")
+    : `<div class="empty">Nothing to approve.</div>`;
+  const m = st.memory, added = new Set(st.memory_added.map(a => a.note));
+  let html = "<strong>Owner rules</strong><ul>" + m.owner_rules.map(r => `<li>${esc(r)}</li>`).join("") + "</ul><strong>Supplier notes</strong><ul>";
+  for (const [k, notes] of Object.entries(m.supplier_notes))
+    for (const n of notes) html += `<li class="${added.has(n) ? "new" : ""}">${esc(SUP[k])}: ${esc(n)}${added.has(n) ? " (new)" : ""}</li>`;
+  html += "</ul><strong>Declined products</strong><ul>" + Object.entries(m.declined).map(([k, v]) => `<li>${esc(k)}: ${esc(v)}</li>`).join("") + "</ul>";
+  $("memory").innerHTML = html + (window.DROPPED || []).map(d => `<div class="dropped">${esc(d.topic)}: ${esc(d.note)}</div><div class="scenario-note">dropped: ${esc(d.why)}</div>`).join("");
+  $("runBtn").disabled = st.busy;
+}
+
+function fmtChange(c) {
+  const b = c.before || {}, a = c.after || {};
+  if (c.kind === "price_change") return `cost ${b.cost} → ${a.cost} (${c.pct > 0 ? "+" : ""}${c.pct}%), price ${b.price} → ${a.price}`;
+  if (c.kind === "new_offer") return `${a.title}: cost ${a.cost} ${a.currency}, would sell at ${a.price}`;
+  if (c.kind === "currency_change") return `cost ${b.cost} ${b.currency} → ${a.cost} ${a.currency}`;
+  if (c.kind === "missing") return `listing ${c.sku} is live but the supplier no longer sells it`;
+  return `${c.sku || ""} ${JSON.stringify(b)} → ${JSON.stringify(a)}`;
+}
+
+async function decide(id, approve) {
+  const r = await fetch("/api/decide", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ change_id: id, approve }) });
+  if (!r.ok) alert((await r.json()).detail);
+  await refresh();
+}
+
+function addEv(cls, t, name, detail) {
+  const tl = $("timeline");
+  if (tl.querySelector(".empty")) tl.innerHTML = "";
+  const d = document.createElement("div");
+  d.className = "ev " + (cls || "");
+  d.innerHTML = `<div class="t">${t != null ? t.toFixed(1) + "s" : ""}</div><div class="what"><div class="name">${name}</div><div class="detail">${detail || ""}</div></div>`;
+  tl.appendChild(d);
+  tl.scrollTop = tl.scrollHeight;
+}
+
+function describeTool(e) {
+  const a = e.args || {}, r = e.result || {}, id = r.receipt ? rc(r.receipt) : "";
+  switch (e.name) {
+    case "make_plan": return [`${id}Plan written`, `${(a.steps || []).length} steps`];
+    case "list_listings": return [`${id}Shop listings · ${esc(SUP[a.supplier] || a.supplier)}`, `${r.count ?? "?"} listings`];
+    case "read_supplier_page":
+      if (r.error) return [`${id}${esc(SUP[a.supplier] || a.supplier)} page ${esc(a.page)} · <span style="color:var(--bad)">${esc(r.error)}</span>`, `attempt ${esc(r.attempt ?? "")}${r.detail ? " · " + esc(r.detail) : ""}`, "err"];
+      return [`${id}${esc(SUP[a.supplier])} page ${esc(a.page)}`, `${(r.offers || []).map(o => esc(o.id)).join(", ")} · next page: ${r.next_page ?? "none"} · ${esc(r.snapshot)}${r.guard ? " · <b style='color:var(--bad)'>guard withheld text</b>" : ""}`];
+    case "compare_catalog":
+      if (r.error) return [`${id}Compare ${esc(a.supplier)}`, esc(r.error), "err"];
+      return [`${id}Compare ${esc(SUP[a.supplier])} → <span class="k ${r.verdict}">${esc(r.verdict.replace("_", " "))}</span>`,
+        `scan ${esc(r.scan)} · ${r.change_count} change(s)${(r.changes || []).length ? ": " + r.changes.map(c => `${esc(c.change_id)} ${esc(c.kind)} ${esc(c.supplier_id)}`).join(", ") : ""}${r.next_action ? " · next: " + esc(r.next_action) : ""}`];
+    case "apply_change":
+      return r.ok ? [`${id}Applied ${esc(a.change_id)}`, `${esc(r.applied.kind)} ${esc(r.applied.supplier_id)} (auto-allowed by the owner's rules)`]
+                  : [`${id}Refused ${esc(a.change_id)}`, esc(r.error), "err"];
+    case "request_approval": return [`${id}Asked the owner`, `${(r.queued || []).map(c => esc(c.change_id)).join(", ")}${r.errors ? " · " + esc(r.errors.join("; ")) : ""}`];
+    case "remember":
+      return r.ok ? [`${id}Lesson queued for memory`, esc(a.note)] : [`${id}Memory note refused`, `${esc(a.note)}<ul class="problems">${(r.problems || [r.error]).map(p => `<li>${esc(p)}</li>`).join("")}</ul>`, "err"];
+    case "finish": return [r.accepted ? "Report accepted" : "Report sent back", ""];
+  }
+  return [esc(e.name), esc(JSON.stringify(a))];
+}
+
+function renderReport(claims, source) {
+  const out = [];
+  if (source === "fallback") out.push(`<div class="fallback">The agent's report did not pass verification, so these lines were generated from receipts only.</div>`);
+  for (const c of claims) {
+    out.push(`<div class="claim"><span class="k ${c.kind}">${esc(c.kind.replace("_", " "))}</span>
+      ${c.supplier ? `<span class="scenario-note">${esc(SUP[c.supplier] || c.supplier)}</span>` : ""}
+      <div class="txt">${esc(c.text)}</div>
+      <div class="ev-ids">${(c.evidence || []).map(rc).join("")} ${c.evidence && c.evidence.length ? '<span class="verified">✓ checked against receipts</span>' : ""}</div></div>`);
+  }
+  $("report").innerHTML = out.join("") || `<div class="empty">No claims.</div>`;
+  const st = {};
+  for (const c of claims) if (["in_sync", "changes_found", "unknown"].includes(c.kind) && c.supplier && !st[c.supplier]) st[c.supplier] = c.kind;
+  $("statusGrid").innerHTML = Object.keys(SUP).map(s => `<div class="cell"><div class="s">${SUP[s]}</div><div class="v">${st[s] ? `<span class="k ${st[s]}">${st[s].replace("_", " ")}</span>` : '<span class="scenario-note">not reported</span>'}</div></div>`).join("");
+}
+
+function renderWaterfall(spans) {
+  if (!spans || !spans.length) return;
+  const end = Math.max(...spans.map(s => s.end_ms)) || 1;
+  $("waterfall").innerHTML = spans.filter(s => s.kind).map(s =>
+    `<div class="wf" title="${esc(s.name)} ${(s.end_ms - s.start_ms).toFixed(0)} ms"><span style="left:${(s.start_ms / end * 100).toFixed(2)}%;width:${Math.max((s.end_ms - s.start_ms) / end * 100, .3).toFixed(2)}%;background:${KIND_COLOR[s.kind] || "#999"}"></span></div>`).join("");
+}
+
+$("runBtn").onclick = async () => {
+  $("runBtn").disabled = true;
+  $("timeline").innerHTML = ""; $("report").innerHTML = '<div class="empty">Working…</div>'; $("statusGrid").innerHTML = "";
+  $("plan").innerHTML = ""; $("waterfall").innerHTML = ""; $("traceFoot").textContent = ""; window.DROPPED = [];
+  const r = await fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scenario: $("scenario").value, request: $("ask").value }) });
+  if (!r.ok) { alert((await r.json()).detail); $("runBtn").disabled = false; return; }
+  RUN = (await r.json()).run;
+  $("runState").textContent = "running…";
+  const es = new EventSource(`/api/runs/${RUN}/events`);
+  es.onmessage = async (m) => {
+    const e = JSON.parse(m.data);
+    if (e.type === "start") addEv("", e.t, "Run started", `${esc(e.model)} · trace ${esc(e.trace_id)}`);
+    else if (e.type === "tool") {
+      const [name, detail, cls] = describeTool(e);
+      addEv(cls, e.t, name, detail);
+      if (e.name === "make_plan") $("plan").innerHTML = (e.args.steps || []).map(s => `<li>${esc(s)}</li>`).join("");
+      if (["apply_change", "request_approval"].includes(e.name)) refresh();
+    } else if (e.type === "guard") {
+      addEv("guard", e.t, `Guard withheld the supplier note on ${esc(e.offer)}`,
+        e.layers.map(l => `${l.flagged ? "⚑" : "·"} ${esc(l.layer)}${l.category ? " (" + esc(l.category) + ")" : ""}`).join("<br>") + ` · ${e.ms} ms`);
+    } else if (e.type === "verify") {
+      const bad = e.check.claims.filter(c => !c.ok);
+      const probs = bad.flatMap(c => c.problems.map(p => `“${c.text.slice(0, 70)}…”: ${p}`)).concat(e.check.report_problems);
+      addEv(e.ok ? "verify-ok" : "verify-bad", e.t, e.ok ? `Verifier: all ${e.check.claims.length} claims supported` : `Verifier sent the report back (attempt ${e.attempt})`,
+        probs.length ? `<ul class="problems">${probs.map(p => `<li>${esc(p)}</li>`).join("")}</ul>` : "");
+    } else if (e.type === "memory") {
+      addEv("memory", e.t, e.action === "dropped" ? "Memory note dropped" : `Memory: ${esc(e.action)}`, esc(e.note) + (e.why ? ` · ${esc(e.why)}` : ""));
+    } else if (e.type === "say") addEv("", e.t, "Model says", esc(e.text));
+    else if (e.type === "error") addEv("err", e.t, "Error", esc(e.message));
+    else if (e.type === "done") renderReport(e.claims, e.source);
+    else if (e.type === "result") {
+      window.DROPPED = e.dropped || [];
+      renderWaterfall(e.spans);
+      $("traceFoot").innerHTML = `Trace ${esc(e.trace_id)} · ${e.spans.length} spans · ${e.seconds}s · ${e.usage.llm_calls} model calls, ${e.usage.prompt_tokens + e.usage.completion_tokens} tokens`;
+      $("runState").textContent = "done";
+      refresh();
+    }
+  };
+  es.addEventListener("end", () => { es.close(); $("runBtn").disabled = false; refresh(); });
+};
+$("resetBtn").onclick = async () => {
+  const r = await fetch("/api/reset", { method: "POST" });
+  if (!r.ok) { alert((await r.json()).detail); return; }
+  touched = new Set(); window.DROPPED = [];
+  $("timeline").innerHTML = '<div class="empty">Nothing yet.</div>'; $("report").innerHTML = ""; $("statusGrid").innerHTML = ""; $("plan").innerHTML = ""; $("waterfall").innerHTML = "";
+  refresh();
+};
+boot();
+</script>
+</body>
+</html>

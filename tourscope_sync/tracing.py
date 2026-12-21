@@ -13,12 +13,14 @@ from contextlib import contextmanager
 from typing import Any, Iterator
 
 from opentelemetry import trace
-from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace import SpanLimits, TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 PROJECT = os.getenv("FI_PROJECT_NAME", "tourscope-sync")
 KIND = "gen_ai.span.kind"
+# traceAI records every chat message as attributes; the default cap of 128 drops most of them.
+LIMITS = SpanLimits(max_span_attributes=8192, max_attribute_length=32768)
 
 _STATE: dict[str, Any] = {}
 
@@ -42,9 +44,10 @@ def setup(version: str | None = None) -> "Tracing":
             project_version_name=version,
             set_global_tracer_provider=False,
             verbose=False,
+            span_limits=LIMITS,
         )
     else:
-        provider = TracerProvider()
+        provider = TracerProvider(span_limits=LIMITS)
     provider.add_span_processor(SimpleSpanProcessor(local))
     if "openai" not in _STATE:
         from traceai_openai import OpenAIInstrumentor

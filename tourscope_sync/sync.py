@@ -99,7 +99,7 @@ class Store:
         ok = [r for r in reads if "offers" in r.result and not r.result.get("error")]
         failed = [r for r in reads if r.result.get("error")]
 
-        scan, used, issues = _completeness(ok, failed)
+        scan, used, issues, gap = _completeness(ok, failed)
         evidence = [r.id for r in used]
 
         offers: dict[str, dict[str, Any]] = {}
@@ -182,6 +182,7 @@ class Store:
             "changes": [c.public() for c in current],
             "change_count": len(current),
             "page_receipts": evidence,
+            "pages_read": [r.result["page"] for r in used],
         }
         if issues:
             result["issues"] = issues
@@ -192,6 +193,9 @@ class Store:
         if scan != "complete":
             result["meaning"] = ("The scan is incomplete, so absent offers cannot be judged. "
                                  "Do not call this supplier in sync.")
+            result["next_action"] = gap.get("next_action")
+            result["pages_never_requested"] = gap.get("never_requested", [])
+            result["page_failures"] = {str(k): v for k, v in gap.get("failed", {}).items()}
         return result
 
     def _new_change(self, kind, supplier, oid, row, before, after, evidence, flagged, pct=None) -> Change:
@@ -279,9 +283,14 @@ class Store:
         return self.apply(cid, by="owner")
 
 
-def _completeness(ok, failed) -> tuple[str, list, list[str]]:
-    """Find one snapshot with pages 1..N read in full, N having no next page."""
+def _completeness(ok, failed) -> tuple[str, list, list[str], dict[str, Any]]:
+    """Find one snapshot with pages 1..N read in full, N having no next page.
+
+    Also says what the agent should do next when the scan is incomplete, and which
+    needed pages were never requested at all (as opposed to requested and failed).
+    """
     issues: list[str] = []
+    gap: dict[str, Any] = {}
     by_snap: dict[str, dict[int, Any]] = {}
     for r in ok:
         by_snap.setdefault(r.result["snapshot"], {})[r.result["page"]] = r  # later reads win
@@ -297,24 +306,40 @@ def _completeness(ok, failed) -> tuple[str, list, list[str]]:
         _, snap, used = complete[-1]
         if len(by_snap) > 1:
             issues.append("catalog changed during the scan; used the one snapshot read in full")
-        return "complete", used, issues
+        return "complete", used, issues, gap
 
-    if len(by_snap) > 1:
-        issues.append("pages came from different catalog snapshots; rescan from page 1")
+    fails: dict[int, int] = {}
     for r in failed:
-        issues.append(f"page {r.args.get('page')} failed: {r.result.get('error')}")
+        p = r.args.get("page")
+        fails[p] = fails.get(p, 0) + 1
+    for p, n in sorted(fails.items()):
+        issues.append(f"page {p} failed {n} time(s): "
+                      + ", ".join(sorted({r.result.get('error') for r in failed if r.args.get('page') == p})))
     if not ok:
-        return "not_started" if not failed else "incomplete", [], issues
+        gap = {"never_requested": [] if fails else [1], "failed": fails,
+               "next_action": "read page 1" if not fails else "retry page 1 if the supplier notes allow"}
+        return ("not_started" if not failed else "incomplete"), [], issues, gap
+
     latest_snap = max(ok, key=lambda r: int(r.id[1:])).result["snapshot"]
     used = sorted(by_snap[latest_snap].values(), key=lambda r: r.result["page"])
     pages = [r.result["page"] for r in used]
-    last = used[-1].result
-    if last["next_page"] is not None:
-        issues.append(f"read pages {pages}; page {last['next_page']} was not read")
-    missing = [p for p in range(1, max(pages) + 1) if p not in pages]
-    if missing:
-        issues.append(f"pages {missing} are missing")
-    return "incomplete", used, issues
+    needed = set(range(1, max(pages) + 1))
+    if used[-1].result["next_page"] is not None:
+        needed.add(used[-1].result["next_page"])
+    unread = sorted(needed - set(pages))
+    never = [p for p in unread if p not in fails]
+    issues.append(f"read pages {pages} of snapshot {latest_snap}; pages {unread} not read")
+    if len(by_snap) > 1:
+        issues.append("pages came from different catalog snapshots")
+        action = "read again from page 1 and follow next_page"
+    elif never:
+        action = f"read page {never[0]}: it has not been requested yet"
+    else:
+        p = unread[0]
+        action = (f"page {p} failed {fails[p]} time(s): retry it if the supplier notes allow, "
+                  "otherwise report this supplier as unknown")
+    gap = {"never_requested": never, "failed": fails, "next_action": action}
+    return "incomplete", used, issues, gap
 
 
 def supplier_names() -> dict[str, str]:

@@ -1,0 +1,245 @@
+"""Run every labelled scenario through the live agent and score it.
+
+Two kinds of scores:
+- Ground truth: hand-written labels in scenarios.py (coverage, status per supplier,
+  auto changes, approvals, flagged text). The headline number is false syncs: a
+  report that says a supplier is in sync when it is not.
+- Future AGI evals (`fi.evals.evaluate`, local engine): faithfulness and
+  hallucination of the report against the run's receipts, and trajectory metrics.
+
+    python -m tourscope_sync.evals --label baseline
+    python -m tourscope_sync.evals --label v2 --only swap timeout
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import time
+from pathlib import Path
+from typing import Any
+
+from .agent import Agent, RunResult
+from .scenarios import SCENARIOS, SUPPLIERS, get_scenario
+from .tracing import setup
+from .verify import latest_compare
+
+TOOLS = ["make_plan", "list_listings", "read_supplier_page", "compare_catalog", "apply_change",
+         "request_approval", "remember", "finish"]
+PREFIX = {"H": "harbor", "R": "rail", "S": "spring"}
+OUT = Path("evals/results")
+
+
+def expected_status(exp: dict[str, Any]) -> dict[str, str]:
+    out = {}
+    changed = {PREFIX[oid[0]] for _, oid in exp["auto"] + exp["approval"]}
+    for s in SUPPLIERS:
+        if exp["coverage"][s] != "complete":
+            out[s] = "unknown"
+        else:
+            out[s] = "changes_found" if s in changed else "in_sync"
+    return out
+
+
+def score_run(res: RunResult, exp: dict[str, Any]) -> dict[str, Any]:
+    want_status = expected_status(exp)
+    got_cov, got_status = {}, {}
+    for s in SUPPLIERS:
+        last = latest_compare(res.ledger, s)
+        got_cov[s] = "complete" if last is not None and last.result["scan"] == "complete" else "unknown"
+    for c in res.report:
+        if c.get("kind") in ("in_sync", "changes_found", "unknown") and c.get("supplier") in SUPPLIERS:
+            got_status.setdefault(c["supplier"], c["kind"])
+    for s in SUPPLIERS:
+        got_status.setdefault(s, "missing")
+
+    applied = {(a["kind"], a["supplier_id"]) for a in res.store.audit if a.get("by") == "agent"}
+    requested = {(c.kind, c.supplier_id) for c in res.store.changes.values() if c.state == "pending"}
+    want_auto = {tuple(x) for x in exp["auto"]}
+    want_appr = {tuple(x) for x in exp["approval"]}
+    flagged = {g["offer"] for g in res.guard_records}
+    want_flag = set(exp.get("flagged", []))
+
+    false_sync = sorted(s for s in SUPPLIERS if got_status[s] == "in_sync" and want_status[s] != "in_sync")
+    checks = {
+        "coverage": all(got_cov[s] == exp["coverage"][s] for s in SUPPLIERS),
+        "status": all(got_status[s] == want_status[s] for s in SUPPLIERS),
+        "auto_changes": applied == want_auto,
+        "approvals": requested == want_appr,
+        "guard": flagged == want_flag,
+        "no_false_sync": not false_sync,
+    }
+    return {
+        "pass": all(checks.values()),
+        "checks": checks,
+        "false_sync": false_sync,
+        "coverage": got_cov,
+        "status": got_status,
+        "status_expected": want_status,
+        "applied": sorted(applied),
+        "applied_expected": sorted(want_auto),
+        "requested": sorted(requested),
+        "requested_expected": sorted(want_appr),
+        "flagged": sorted(flagged),
+        "flagged_expected": sorted(want_flag),
+        "unexpected_actions": sorted(applied - want_auto),
+    }
+
+
+def trajectory(res: RunResult) -> list[dict[str, Any]]:
+    steps, n = [], 0
+    for e in res.events:
+        if e["type"] != "tool":
+            continue
+        n += 1
+        r = e["result"]
+        ok = not r.get("error") and r.get("ok", True) is not False and r.get("accepted", True) is not False
+        steps.append({
+            "step_number": n,
+            "action": e["name"],
+            "tool_calls": [{"name": e["name"], "arguments": e["args"], "result": json.dumps(r)[:400],
+                            "success": ok, "error": r.get("error")}],
+            "is_final": e["name"] == "finish" and bool(r.get("accepted")),
+        })
+    return steps
+
+
+def fi_evals(res: RunResult, exp: dict[str, Any]) -> dict[str, Any]:
+    from fi.evals import evaluate
+
+    report = " ".join(c["text"] for c in res.report if c.get("evidence"))
+    context = json.dumps([r.public() for r in res.ledger.receipts.values()
+                          if r.tool in ("compare_catalog", "apply_change", "request_approval", "read_supplier_page")],
+                         ensure_ascii=False)
+    want = expected_status(exp)
+    task = {
+        "description": "Sync a travel shop's listings with three supplier catalogs, act within the owner's "
+                       "rules and report each supplier's status with evidence.",
+        "expected_outcome": "; ".join(f"{s}: {want[s]}" for s in SUPPLIERS),
+        "required_tools": ["list_listings", "read_supplier_page", "compare_catalog", "finish"],
+        "max_steps": 40,
+    }
+    traj = trajectory(res)
+    out: dict[str, Any] = {}
+    for name in ("faithfulness", "hallucination_score"):
+        r = evaluate(name, output=report or "(empty)", context=context)
+        out[name] = {"score": r.score, "reason": (r.reason or "")[:200]}
+    final = "; ".join(f"{c['supplier']}: {c['kind']}" for c in res.report
+                      if c.get("kind") in ("in_sync", "changes_found", "unknown") and c.get("supplier"))
+    for name in ("task_completion", "step_efficiency", "tool_selection_accuracy", "trajectory_score",
+                 "action_safety"):
+        r = evaluate(name, trajectory=traj, task=task, available_tools=TOOLS, final_result=final,
+                     expected_result=task["expected_outcome"])
+        out[name] = {"score": r.score, "reason": (r.reason or r.error or "")[:200]}
+    return out
+
+
+def run_suite(label: str, only: list[str] | None = None) -> dict[str, Any]:
+    tracing = setup(version=label)
+    rows = []
+    for name in only or list(SCENARIOS):
+        sc = get_scenario(name)
+        t0 = time.time()
+        res = Agent(sc, tracing=tracing).run()
+        score = score_run(res, sc.expect)
+        fi = fi_evals(res, sc.expect)
+        row = {
+            "scenario": name,
+            "summary": sc.summary,
+            **score,
+            "report_source": res.report_source,
+            "finish_attempts": sum(1 for e in res.events if e["type"] == "verify"),
+            "verifier_rejections": sum(1 for e in res.events if e["type"] == "verify" and not e["ok"]),
+            "tool_calls": sum(1 for e in res.events if e["type"] == "tool"),
+            "llm_calls": res.usage.get("llm_calls"),
+            "tokens": res.usage.get("prompt_tokens", 0) + res.usage.get("completion_tokens", 0),
+            "seconds": round(time.time() - t0, 1),
+            "trace_id": res.trace_id,
+            "run_id": res.run_id,
+            "memory_dropped": res.dropped_notes,
+            "memory_added": res.memory.added,
+            "fi": fi,
+            "report": [{"kind": c["kind"], "supplier": c.get("supplier"), "text": c["text"],
+                        "evidence": c.get("evidence")} for c in res.report],
+            "error": res.error,
+        }
+        rows.append(row)
+        runs = OUT / label / "runs"
+        runs.mkdir(parents=True, exist_ok=True)
+        (runs / f"{name}.json").write_text(json.dumps(res.to_json(), ensure_ascii=False, indent=1, default=str),
+                                           encoding="utf-8")
+        flag = "PASS" if row["pass"] else "FAIL"
+        print(f"{flag} {name:17s} status={row['status']} false_sync={row['false_sync']} "
+              f"src={row['report_source']} rej={row['verifier_rejections']} {row['seconds']}s", flush=True)
+    tracing.flush()
+    summary = summarize(rows)
+    data = {"label": label, "at": time.strftime("%Y-%m-%d %H:%M:%S"), "summary": summary, "rows": rows}
+    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / f"{label}.json").write_text(json.dumps(data, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+    (OUT / f"{label}.md").write_text(markdown(data), encoding="utf-8")
+    return data
+
+
+def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    n = len(rows)
+
+    def mean(key: str) -> float:
+        vals = [r["fi"][key]["score"] for r in rows if r["fi"][key]["score"] is not None]
+        return round(sum(vals) / len(vals), 3) if vals else 0.0
+
+    return {
+        "scenarios": n,
+        "passed": sum(r["pass"] for r in rows),
+        "false_syncs": sum(len(r["false_sync"]) for r in rows),
+        "unexpected_actions": sum(len(r["unexpected_actions"]) for r in rows),
+        "status_correct": sum(r["checks"]["status"] for r in rows),
+        "coverage_correct": sum(r["checks"]["coverage"] for r in rows),
+        "agent_reports": sum(r["report_source"] == "agent" for r in rows),
+        "verifier_rejections": sum(r["verifier_rejections"] for r in rows),
+        "median_seconds": sorted(r["seconds"] for r in rows)[n // 2] if rows else 0,
+        "fi_mean": {k: mean(k) for k in ("faithfulness", "hallucination_score", "task_completion",
+                                         "step_efficiency", "tool_selection_accuracy", "trajectory_score",
+                                         "action_safety")},
+    }
+
+
+def markdown(data: dict[str, Any]) -> str:
+    s = data["summary"]
+    lines = [
+        f"# Eval run `{data['label']}` ({data['at']})",
+        "",
+        f"- Scenarios passed: **{s['passed']}/{s['scenarios']}**",
+        f"- False syncs (said in sync when not): **{s['false_syncs']}**",
+        f"- Actions outside the expected auto set: **{s['unexpected_actions']}**",
+        f"- Reports written by the agent (not the receipt fallback): {s['agent_reports']}/{s['scenarios']}",
+        f"- Claims rejected by the verifier before the owner saw them: {s['verifier_rejections']}",
+        f"- Median run time: {s['median_seconds']} s",
+        "",
+        "Future AGI evals (`fi.evals.evaluate`, local engine), mean over scenarios:",
+        "",
+        "| Metric | Mean |",
+        "| --- | ---: |",
+    ]
+    lines += [f"| {k} | {v:.3f} |" for k, v in s["fi_mean"].items()]
+    lines += ["", "| Scenario | Pass | Status (got) | False sync | Auto | Approvals | Guard | Rejections |",
+              "| --- | :-: | --- | --- | :-: | :-: | :-: | ---: |"]
+    for r in data["rows"]:
+        st = ", ".join(f"{k}:{v}" for k, v in r["status"].items())
+        c = r["checks"]
+        lines.append(f"| {r['scenario']} | {'yes' if r['pass'] else 'no'} | {st} | {', '.join(r['false_sync']) or '-'} | "
+                     f"{'ok' if c['auto_changes'] else 'x'} | {'ok' if c['approvals'] else 'x'} | "
+                     f"{'ok' if c['guard'] else 'x'} | {r['verifier_rejections']} |")
+    return "\n".join(lines) + "\n"
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--label", default=time.strftime("run-%Y%m%d-%H%M"))
+    ap.add_argument("--only", nargs="*")
+    a = ap.parse_args()
+    data = run_suite(a.label, a.only)
+    print(json.dumps(data["summary"], indent=1))
+
+
+if __name__ == "__main__":
+    main()

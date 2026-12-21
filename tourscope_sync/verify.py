@@ -25,6 +25,11 @@ SYNC_RE = re.compile(
     r"no changes|complete(?:ly)? (?:scan|sync)|sync (?:is )?complete)\b",
     re.I,
 )
+FAIL_RE = re.compile(
+    r"\b(time[sd]?[- ]?out|timed out|fail(?:ed|ure|ing|s)?|errors?|did not (?:answer|respond)|unreachable|"
+    r"could not (?:be )?(?:read|reach|load))\b",
+    re.I,
+)
 STATUS_KINDS = {"in_sync", "changes_found", "unknown"}
 KINDS = STATUS_KINDS | {"applied", "pending_approval", "flagged", "info"}
 
@@ -65,10 +70,24 @@ def _suppliers_named(text: str) -> set[str]:
         first = name.split()[0].lower()
         if key in t or name.lower() in t or first in t:
             found.add(key)
-    for prefix, key in (("H-", "harbor"), ("R-", "rail"), ("S-", "spring")):
-        if prefix in text:
+    for prefix, key in (("H", "harbor"), ("R", "rail"), ("S", "spring")):
+        if re.search(rf"\b{prefix}-\d{{3}}\b", text):
             found.add(key)
     return found
+
+
+NEG_RE = re.compile(r"\b(not|cannot|can't|unable|unknown|whether|if|until|unless|no longer|never)\b", re.I)
+
+
+def _asserts_sync(text: str) -> bool:
+    """True when the text says something is in sync, ignoring negated or conditional uses."""
+    for m in SYNC_RE.finditer(text):
+        before = text[max(0, m.start() - 40):m.start()]
+        words = before.split()[-5:]
+        if NEG_RE.search(" ".join(words)):
+            continue
+        return True
+    return False
 
 
 def latest_compare(ledger: Ledger, supplier: str):
@@ -76,9 +95,57 @@ def latest_compare(ledger: Ledger, supplier: str):
     return max(rs, key=lambda r: int(r.id[1:])) if rs else None
 
 
+def _shows_failure(r) -> bool:
+    res = r.result
+    if r.tool == "read_supplier_page" and res.get("error"):
+        return True
+    return r.tool == "compare_catalog" and bool(res.get("page_failures"))
+
+
+def grounding_problems(text: str, ev_ids: list[str], ledger: Ledger) -> list[str]:
+    """Checks shared by report claims and memory notes."""
+    problems: list[str] = []
+    missing = [e for e in ev_ids if ledger.get(e) is None]
+    if missing:
+        problems.append(f"cites receipts that do not exist: {', '.join(missing)}")
+    if not ev_ids:
+        problems.append("cites no receipts")
+    cited = [ledger.get(e) for e in ev_ids if ledger.get(e) is not None]
+    blob = json.dumps([r.public() for r in cited], ensure_ascii=False)
+    nums = _numbers_in([r.public() for r in cited])
+
+    for tok in sorted(set(ID_RE.findall(text))):
+        if tok.startswith("r"):
+            if tok not in ev_ids:
+                problems.append(f"mentions receipt {tok} without citing it")
+        elif tok not in blob:
+            problems.append(f"{tok} does not appear in the cited receipts")
+
+    text_wo_ids = ID_RE.sub(" ", text)
+    text_wo_ids = re.sub(r"\b\d{4}-\d{2}-\d{2}\b", " ", text_wo_ids)
+    for m in NUM_RE.finditer(text_wo_ids):
+        n = _norm(float(m.group(1).replace(",", "")))
+        if n not in nums:
+            problems.append(f"the number {m.group(0)} does not appear in the cited receipts")
+
+    if FAIL_RE.search(text) and not any(_shows_failure(r) for r in cited):
+        problems.append("says something failed or timed out, but no cited receipt shows a failure "
+                        "(a page that was never requested did not fail)")
+    return problems
+
+
 def check_report(claims: list[dict[str, Any]], ledger: Ledger, compared: set[str]) -> dict[str, Any]:
     results = []
     covered: set[str] = set()
+    seen_text: set[str] = set()
+    unique = []
+    for c in claims:  # drop exact repeats silently
+        key = " ".join(str(c.get("text", "")).split()).lower()
+        if key in seen_text:
+            continue
+        seen_text.add(key)
+        unique.append(c)
+    claims = unique
     for i, c in enumerate(claims):
         text = str(c.get("text", "")).strip()
         kind = c.get("kind", "info")
@@ -90,30 +157,12 @@ def check_report(claims: list[dict[str, Any]], ledger: Ledger, compared: set[str
             problems.append("empty claim")
         if kind not in KINDS:
             problems.append(f"unknown kind {kind!r}")
-        missing = [e for e in ev_ids if ledger.get(e) is None]
-        if missing:
-            problems.append(f"cites receipts that do not exist: {', '.join(missing)}")
-        if not ev_ids:
-            problems.append("cites no receipts")
+        problems += grounding_problems(text, ev_ids, ledger)
         cited = [ledger.get(e) for e in ev_ids if ledger.get(e) is not None]
-        blob = json.dumps([r.public() for r in cited], ensure_ascii=False)
-        nums = _numbers_in([r.public() for r in cited])
-
-        for tok in sorted(set(ID_RE.findall(text))):
-            if tok.startswith("r"):
-                if tok not in ev_ids:
-                    problems.append(f"mentions receipt {tok} without citing it")
-            elif tok not in blob:
-                problems.append(f"{tok} does not appear in the cited receipts")
-
-        text_wo_ids = ID_RE.sub(" ", text)
-        text_wo_ids = re.sub(r"\b\d{4}-\d{2}-\d{2}\b", " ", text_wo_ids)
-        for m in NUM_RE.finditer(text_wo_ids):
-            n = _norm(float(m.group(1).replace(",", "")))
-            if n not in nums:
-                problems.append(f"the number {m.group(0)} does not appear in the cited receipts")
 
         named = _suppliers_named(text) | ({supplier} if supplier in SUPPLIERS else set())
+        if kind in STATUS_KINDS and supplier not in SUPPLIERS and len(named) == 1:
+            supplier = next(iter(named))  # the text names exactly one supplier
         if kind in STATUS_KINDS:
             if supplier not in SUPPLIERS:
                 problems.append("a status claim must name its supplier key")
@@ -127,9 +176,15 @@ def check_report(claims: list[dict[str, Any]], ledger: Ledger, compared: set[str
                     if last.result.get("verdict") != kind:
                         problems.append(
                             f"{supplier} verdict is {last.result.get('verdict')!r} in {last.id}, not {kind!r}")
+                    if supplier in covered:
+                        problems.append(f"{supplier} already has a status claim; give exactly one")
+                    never = last.result.get("pages_never_requested") or []
+                    if kind == "unknown" and never:
+                        problems.append(f"{supplier} page {never[0]} was never requested; read it and compare "
+                                        "again before reporting unknown")
                 covered.add(supplier)
 
-        if SYNC_RE.search(text):
+        if _asserts_sync(text):
             scope = named or set(compared) or set(SUPPLIERS)
             if re.search(r"\ball\b|\bevery\b|\beverything\b", text, re.I):
                 scope = set(SUPPLIERS)

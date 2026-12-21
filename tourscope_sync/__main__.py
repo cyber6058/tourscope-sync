@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from pathlib import Path
 
 from .agent import Agent
 from .scenarios import SCENARIOS, get_scenario
@@ -35,14 +36,20 @@ def main() -> None:
                 print("           x", p)
 
     res = Agent(get_scenario(args.scenario), on_event=show).run(args.ask)
+    out = Path("runs") / f"{res.scenario}-{res.run_id}.json"
+    out.parent.mkdir(exist_ok=True)
+    out.write_text(json.dumps(res.to_json(), ensure_ascii=False, indent=1, default=str), encoding="utf-8")
     if args.json:
         json.dump({"run_id": res.run_id, "events": res.events}, sys.stdout, ensure_ascii=False, indent=1, default=str)
         return
     print(f"\nReport ({res.report_source}), {res.seconds}s, {res.usage}")
     for c in res.report:
         print(f"  [{c['kind']}] {c['text']}  {c.get('evidence')}")
+    if res.memory.added:
+        print("Memory added:", res.memory.added)
     if res.error:
         print("ERROR", res.error)
+    print("Saved", out)
 
 
 if __name__ == "__main__":

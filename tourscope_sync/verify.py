@@ -85,15 +85,26 @@ def _suppliers_named(text: str) -> set[str]:
 NEG_RE = re.compile(r"\b(not|cannot|can't|unable|unknown|whether|if|until|unless|no longer|never)\b", re.I)
 
 
-def _asserts_sync(text: str) -> bool:
-    """True when the text says something is in sync, ignoring negated or conditional uses."""
+def _sync_phrases(text: str) -> list[str]:
+    """Phrases that say something is in sync, skipping negated or conditional uses."""
+    out = []
     for m in SYNC_RE.finditer(text):
         before = text[max(0, m.start() - 40):m.start()]
         words = before.split()[-5:]
         if NEG_RE.search(" ".join(words)):
             continue
-        return True
-    return False
+        out.append(m.group(0))
+    return out
+
+
+def _asserts_sync(text: str) -> bool:
+    return bool(_sync_phrases(text))
+
+
+# An 'unknown' claim may say what the pages it did read showed ("no changes found"),
+# as long as it also says the scan is incomplete. "In sync" or "up to date" stay refused.
+PARTIAL_RE = re.compile(r"\b(incomplete|partial(?:ly)?|not (?:yet )?(?:complete|in[ _]sync)|unknown)\b", re.I)
+SEEN_ONLY_RE = re.compile(r"^(?:no changes|nothing changed)$", re.I)
 
 
 def latest_compare(ledger: Ledger, supplier: str):
@@ -190,7 +201,10 @@ def check_report(claims: list[dict[str, Any]], ledger: Ledger, compared: set[str
                                         "again before reporting unknown")
                 covered.add(supplier)
 
-        if _asserts_sync(text):
+        phrases = _sync_phrases(text)
+        if kind == "unknown" and PARTIAL_RE.search(text):
+            phrases = [p for p in phrases if not SEEN_ONLY_RE.match(p)]
+        if phrases:
             scope = named or set(compared) or set(SUPPLIERS)
             wide = ALL_SCOPE_RE.search(text)
             if wide:
@@ -199,8 +213,8 @@ def check_report(claims: list[dict[str, Any]], ledger: Ledger, compared: set[str
                 last = latest_compare(ledger, s)
                 if last is None or last.result.get("verdict") != "in_sync":
                     why = "not compared" if last is None else f"verdict {last.result.get('verdict')!r}"
-                    note = f" (the words {wide.group(0)!r} cover every supplier)" if wide else ""
-                    problems.append(f"says in sync/complete for {s}, but {s} is {why}{note}")
+                    reach = f"; {wide.group(0)!r} covers every supplier" if wide else ""
+                    problems.append(f"the words {phrases[0]!r} say {s} is in sync, but {s} is {why}{reach}")
 
         if kind == "applied":
             if not any(r.tool == "apply_change" and r.result.get("ok") for r in cited):

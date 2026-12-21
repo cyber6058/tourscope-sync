@@ -159,6 +159,18 @@ class Verifier(unittest.TestCase):
                                "in_sync", "harbor", [self.out["harbor"].id])
         self.assertFalse(check_report(claims, self.ledger, self.compared)["ok"])
 
+    def test_unknown_claim_may_report_what_it_saw(self):
+        # From eval v1, timeout: "incomplete ... no changes found" was read as an in-sync claim.
+        rail = [self.out["rail"].id]
+        claims = self.good()
+        claims[1] = self.claim("Rail scan is incomplete: page 2 timed out, and no changes found on the pages read.",
+                               "unknown", "rail", rail)
+        self.assertTrue(check_report(claims, self.ledger, self.compared)["ok"])
+        claims[1] = self.claim("Rail scan is incomplete, but rail is up to date.", "unknown", "rail", rail)
+        self.assertFalse(check_report(claims, self.ledger, self.compared)["ok"])
+        claims[1] = self.claim("Rail: no changes.", "unknown", "rail", rail)
+        self.assertFalse(check_report(claims, self.ledger, self.compared)["ok"])
+
     def test_rejects_invented_numbers_and_ids(self):
         rid = self.out["harbor"].id
         self.assertTrue(grounding_problems("H-109 costs 999.", [rid], self.ledger))

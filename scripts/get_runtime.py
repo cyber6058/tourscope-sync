@@ -6,6 +6,7 @@ files that are already present and verified.
 
     python scripts/get_runtime.py            # server + model (Windows, NVIDIA GPU)
     python scripts/get_runtime.py --model    # model only (bring your own llama.cpp / Ollama)
+    python scripts/get_runtime.py --nli      # NLI model for Future AGI faithfulness evals (optional)
 """
 
 from __future__ import annotations
@@ -39,6 +40,27 @@ MODEL = (
     2_497_281_120,
     "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597",
 )
+
+# Optional: the NLI model fi.evals uses for faithfulness. Needs `pip install -r requirements-nli.txt`.
+NLI_REPO = "cross-encoder/nli-deberta-v3-base"
+NLI_REV = "6c749ce3425cd33b46d187e45b92bbf96ee12ec7"
+NLI_FILES = ["config.json", "model.safetensors", "tokenizer.json", "tokenizer_config.json",
+             "special_tokens_map.json", "added_tokens.json", "spm.model"]
+NLI_WEIGHTS = (737_726_552, "d8148c6d49e0a7925134294c56326c71fe0ab1dc390e37355e00c7efbb488afa")
+
+
+def fetch_nli() -> None:
+    """Into the Hugging Face cache, where fi.evals looks. Safetensors only, never pickle weights."""
+    from huggingface_hub import HfApi, snapshot_download
+
+    if HfApi().model_info(NLI_REPO, revision="main").sha != NLI_REV:
+        raise SystemExit(f"{NLI_REPO} main moved past {NLI_REV}; check the new revision before using it")
+    path = Path(snapshot_download(NLI_REPO, revision="main", allow_patterns=NLI_FILES))
+    weights = path / "model.safetensors"
+    size, digest = NLI_WEIGHTS
+    if weights.stat().st_size != size or sha256(weights) != digest:
+        raise SystemExit(f"{weights} does not match the pinned size and sha256")
+    print(f"verified {NLI_REPO}@{NLI_REV[:8]} in {path}")
 
 
 def sha256(path: Path) -> str:
@@ -81,7 +103,12 @@ def fetch(url: str, size: int, digest: str, dest: Path) -> Path:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", action="store_true", help="download the model only")
+    ap.add_argument("--nli", action="store_true", help="download only the NLI model for faithfulness evals")
     args = ap.parse_args()
+
+    if args.nli:
+        fetch_nli()
+        return
 
     if not args.model:
         if sys.platform != "win32":

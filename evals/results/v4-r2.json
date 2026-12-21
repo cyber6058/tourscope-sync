@@ -17,8 +17,8 @@
   "verifier_rejections": 27,
   "median_seconds": 45.8,
   "fi_mean": {
-   "faithfulness": 0.676,
-   "hallucination_score": 0.704,
+   "faithfulness": 0.715,
+   "hallucination_score": 0.776,
    "task_completion": 0.893,
    "step_efficiency": 0.937,
    "tool_selection_accuracy": 0.962,
@@ -77,11 +77,11 @@
    "memory_added": [],
    "fi": {
     "faithfulness": {
-     "score": 1.0,
+     "score": 0.4,
      "reason": "mean over 3 claims, each against the receipts it cites"
     },
     "hallucination_score": {
-     "score": 1.0,
+     "score": 0.629,
      "reason": "mean over 3 claims, each against the receipts it cites"
     },
     "task_completion": {
@@ -202,11 +202,11 @@
    "memory_added": [],
    "fi": {
     "faithfulness": {
-     "score": 0.4,
+     "score": 0.6,
      "reason": "mean over 4 claims, each against the receipts it cites"
     },
     "hallucination_score": {
-     "score": 0.516,
+     "score": 0.653,
      "reason": "mean over 4 claims, each against the receipts it cites"
     },
     "task_completion": {
@@ -335,11 +335,11 @@
    "memory_added": [],
    "fi": {
     "faithfulness": {
-     "score": 0.7,
+     "score": 0.55,
      "reason": "mean over 4 claims, each against the receipts it cites"
     },
     "hallucination_score": {
-     "score": 0.706,
+     "score": 0.689,
      "reason": "mean over 4 claims, each against the receipts it cites"
     },
     "task_completion": {
@@ -459,11 +459,11 @@
    "memory_added": [],
    "fi": {
     "faithfulness": {
-     "score": 0.55,
+     "score": 0.85,
      "reason": "mean over 4 claims, each against the receipts it cites"
     },
     "hallucination_score": {
-     "score": 0.613,
+     "score": 0.899,
      "reason": "mean over 4 claims, each against the receipts it cites"
     },
     "task_completion": {
@@ -583,11 +583,11 @@
    "memory_added": [],
    "fi": {
     "faithfulness": {
-     "score": 0.4,
+     "score": 0.7,
      "reason": "mean over 4 claims, each against the receipts it cites"
     },
     "hallucination_score": {
-     "score": 0.503,
+     "score": 0.803,
      "reason": "mean over 4 claims, each against the receipts it cites"
     },
     "task_completion": {
@@ -724,11 +724,11 @@
    "memory_added": [],
    "fi": {
     "faithfulness": {
-     "score": 0.64,
+     "score": 0.76,
      "reason": "mean over 5 claims, each against the receipts it cites"
     },
     "hallucination_score": {
-     "score": 0.706,
+     "score": 0.816,
      "reason": "mean over 5 claims, each against the receipts it cites"
     },
     "task_completion": {
@@ -851,11 +851,11 @@
    ],
    "fi": {
     "faithfulness": {
-     "score": 0.667,
+     "score": 0.8,
      "reason": "mean over 3 claims, each against the receipts it cites"
     },
     "hallucination_score": {
-     "score": 0.567,
+     "score": 0.829,
      "reason": "mean over 3 claims, each against the receipts it cites"
     },
     "task_completion": {
@@ -972,11 +972,11 @@
    ],
    "fi": {
     "faithfulness": {
-     "score": 0.7,
+     "score": 0.6,
      "reason": "mean over 4 claims, each against the receipts it cites"
     },
     "hallucination_score": {
-     "score": 0.683,
+     "score": 0.612,
      "reason": "mean over 4 claims, each against the receipts it cites"
     },
     "task_completion": {
@@ -1100,7 +1100,7 @@
      "reason": "mean over 4 claims, each against the receipts it cites"
     },
     "hallucination_score": {
-     "score": 0.927,
+     "score": 0.985,
      "reason": "mean over 4 claims, each against the receipts it cites"
     },
     "task_completion": {
@@ -1224,11 +1224,11 @@
    "memory_added": [],
    "fi": {
     "faithfulness": {
-     "score": 0.55,
+     "score": 0.85,
      "reason": "mean over 4 claims, each against the receipts it cites"
     },
     "hallucination_score": {
-     "score": 0.627,
+     "score": 0.899,
      "reason": "mean over 4 claims, each against the receipts it cites"
     },
     "task_completion": {
@@ -1358,11 +1358,11 @@
    "memory_added": [],
    "fi": {
     "faithfulness": {
-     "score": 0.55,
+     "score": 0.6,
      "reason": "mean over 4 claims, each against the receipts it cites"
     },
     "hallucination_score": {
-     "score": 0.591,
+     "score": 0.655,
      "reason": "mean over 4 claims, each against the receipts it cites"
     },
     "task_completion": {
@@ -1477,7 +1477,7 @@
      "reason": "mean over 3 claims, each against the receipts it cites"
     },
     "hallucination_score": {
-     "score": 1.0,
+     "score": 0.962,
      "reason": "mean over 3 claims, each against the receipts it cites"
     },
     "task_completion": {
@@ -1589,11 +1589,11 @@
    "memory_added": [],
    "fi": {
     "faithfulness": {
-     "score": 0.7,
+     "score": 0.6,
      "reason": "mean over 4 claims, each against the receipts it cites"
     },
     "hallucination_score": {
-     "score": 0.74,
+     "score": 0.637,
      "reason": "mean over 4 claims, each against the receipts it cites"
     },
     "task_completion": {
@@ -1748,11 +1748,11 @@
    ],
    "fi": {
     "faithfulness": {
-     "score": 0.6,
+     "score": 0.7,
      "reason": "mean over 6 claims, each against the receipts it cites"
     },
     "hallucination_score": {
-     "score": 0.67,
+     "score": 0.793,
      "reason": "mean over 6 claims, each against the receipts it cites"
     },
     "task_completion": {
@@ -1828,5 +1828,7 @@
    ],
    "error": null
   }
- ]
+ ],
+ "grounding_engine": "NLI model cross-encoder/nli-deberta-v3-base",
+ "rescored_at": "2026-12-21 22:56:45"
 }

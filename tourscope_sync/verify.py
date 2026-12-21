@@ -351,7 +351,8 @@ KIND_WORDS = {"price_change": "price change", "retired": "paused, retired by the
 
 
 def _change_words(ch: dict[str, Any]) -> str:
-    words = f"{ch['change_id']} {ch['supplier_id']}: {KIND_WORDS.get(ch['kind'], ch['kind'])}"
+    name = f" {ch['title']}" if ch.get("title") else ""
+    words = f"{ch['change_id']} {ch['supplier_id']}{name}: {KIND_WORDS.get(ch['kind'], ch['kind'])}"
     b, a = ch.get("before") or {}, ch.get("after") or {}
     if ch["kind"] == "price_change" and "cost" in b and "cost" in a:
         words += f", cost {b['cost']} to {a['cost']}, price {b.get('price')} to {a.get('price')}"

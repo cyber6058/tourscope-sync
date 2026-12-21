@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import time
 from pathlib import Path
 from typing import Any
@@ -23,6 +24,15 @@ from .agent import Agent, RunResult
 from .scenarios import SCENARIOS, SUPPLIERS, get_scenario
 from .tracing import setup
 from .verify import latest_compare
+
+# The NLI model, if installed, is read from the local Hugging Face cache (scripts/get_runtime.py --nli).
+os.environ.setdefault("HF_HUB_OFFLINE", "1")
+
+
+def grounding_engine() -> str:
+    from fi.evals.metrics.hallucination import nli
+
+    return f"NLI model {nli._NLI_MODEL}" if nli._get_nli_pipeline() else "word-overlap fallback (no NLI model)"
 
 TOOLS = ["make_plan", "list_listings", "read_supplier_page", "compare_catalog", "apply_change",
          "request_approval", "remember", "finish"]
@@ -114,6 +124,60 @@ def trajectory(res: RunResult) -> list[dict[str, Any]]:
     return steps
 
 
+VERDICT_WORDS = {"in_sync": "in sync (in_sync) with the shop's listings", "changes_found": "has changes (changes_found)",
+                 "unknown": "unknown, because the scan is incomplete"}
+
+
+def _change_text(ch: dict[str, Any]) -> str:
+    b, a = ch.get("before") or {}, ch.get("after") or {}
+    what = {"price_change": f"cost changed from {b.get('cost')} to {a.get('cost')} TWD ({ch.get('pct')}%), "
+                            f"price from {b.get('price')} to {a.get('price')}",
+            "missing": f"listing {ch.get('sku')} is live but the supplier no longer offers it",
+            "new_offer": f"new offer {a.get('title')}, cost {a.get('cost')} {a.get('currency')}, would sell at {a.get('price')}",
+            "retired": "retired by the supplier", "sold_out": "sold out at the supplier",
+            "currency_change": f"currency changed from {b.get('currency')} to {a.get('currency')}, cost {a.get('cost')}",
+            }.get(ch["kind"], ch["kind"])
+    needs = "needs the owner's approval" if ch.get("needs") == "owner approval" else "is auto-allowed"
+    name = f" {ch['title']}" if ch.get("title") else ""
+    sku = f", listing {ch['sku']}" if ch.get("sku") else ""
+    return f"{ch['change_id']} for {ch['supplier_id']}{name}{sku}: {what}; it {needs} and is {ch.get('state')}."
+
+
+def receipt_text(r: dict[str, Any]) -> str:
+    """A receipt in plain English, so the NLI model reads it as a premise. Used only for evals."""
+    res, args, rid, tool = r["result"], r.get("args") or {}, r["id"], r["tool"]
+    sup = SUPPLIERS.get(res.get("supplier") or args.get("supplier"), args.get("supplier"))
+    if tool == "compare_catalog":
+        out = [f"Comparison {rid} for {sup}: the scan is {res['scan']} and the supplier is {VERDICT_WORDS[res['verdict']]}.",
+               f"{res['offers_seen']} offers seen, {res['listings']} listings, {res['change_count']} changes."]
+        out += [_change_text(ch) for ch in res.get("changes", [])]
+        if res.get("pages_read"):
+            out.append(f"Pages read: {', '.join(map(str, res['pages_read']))}.")
+        for page, n in (res.get("page_failures") or {}).items():
+            out.append(f"Page {page} failed {n} times with a timeout.")
+        if res.get("pages_never_requested"):
+            out.append(f"Pages never requested: {', '.join(map(str, res['pages_never_requested']))}.")
+        return " ".join(out)
+    if tool == "read_supplier_page":
+        if res.get("error"):
+            return f"Read {rid}: {sup} page {args.get('page')}, attempt {res.get('attempt')}, failed: {res['error']}."
+        offers = "; ".join(f"{o['id']} {o['title']} costs {o['cost']} {o['currency']}, {o['status']}"
+                           for o in res.get("offers", []))
+        nxt = f"next page {res['next_page']}" if res.get("next_page") else "no next page"
+        return f"Read {rid}: {sup} page {res.get('page')} lists {offers}; {nxt}."
+    if tool == "apply_change" and res.get("ok"):
+        return f"Applied by the agent: {_change_text(res['applied'])}"
+    if tool == "request_approval":
+        if not res.get("queued"):
+            return f"Approval request {rid} queued nothing."
+        return f"Sent to the owner for approval: " + " ".join(_change_text(ch) for ch in res["queued"])
+    if tool == "list_listings":
+        rows = "; ".join(f"{x['sku']} is {x['supplier_id']} {x['title']}, cost {x['cost']}, price {x['price']}, {x['status']}"
+                         for x in res.get("listings", []))
+        return f"Shop listings for {sup}: {rows}."
+    return json.dumps(res, ensure_ascii=False)
+
+
 def grounding_evals(report: list[dict[str, Any]], receipt: Any) -> dict[str, Any]:
     """faithfulness and hallucination_score per claim, each against only the receipts it cites.
 
@@ -128,7 +192,7 @@ def grounding_evals(report: list[dict[str, Any]], receipt: Any) -> dict[str, Any
     for name in ("faithfulness", "hallucination_score"):
         scores = []
         for c in claims:
-            ctx = [json.dumps(receipt(e), ensure_ascii=False) for e in c["evidence"] if receipt(e) is not None]
+            ctx = [receipt_text(receipt(e)) for e in c["evidence"] if receipt(e) is not None]
             if ctx:
                 r = evaluate(name, output=c["text"], context=ctx)
                 if r.score is not None:
@@ -203,7 +267,8 @@ def run_suite(label: str, only: list[str] | None = None) -> dict[str, Any]:
               f"src={row['report_source']} rej={row['verifier_rejections']} {row['seconds']}s", flush=True)
     tracing.flush()
     summary = summarize(rows)
-    data = {"label": label, "at": time.strftime("%Y-%m-%d %H:%M:%S"), "summary": summary, "rows": rows}
+    data = {"label": label, "at": time.strftime("%Y-%m-%d %H:%M:%S"), "summary": summary, "rows": rows,
+            "grounding_engine": grounding_engine()}
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / f"{label}.json").write_text(json.dumps(data, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
     (OUT / f"{label}.md").write_text(markdown(data), encoding="utf-8")
@@ -262,7 +327,8 @@ def markdown(data: dict[str, Any]) -> str:
     ]
     lines += [f"| {k} | {v:.3f} |" for k, v in s["fi_mean"].items()]
     lines += ["", "faithfulness and hallucination_score score each claim against only the receipts it cites. "
-              "Without an NLI model installed, the local engine estimates them from word overlap."]
+              f"Engine: {data.get('grounding_engine', 'word-overlap fallback (no NLI model)')}. "
+              "Each receipt is rendered as plain English (`receipt_text`) for the model to read."]
     lines += ["", "| Scenario | Pass | Status (got) | False sync | Auto | Approvals | Guard | Sent back | Report |",
               "| --- | :-: | --- | --- | :-: | :-: | :-: | ---: | --- |"]
     for r in data["rows"]:
@@ -283,6 +349,8 @@ def rescore(label: str) -> dict[str, Any]:
         by_id = {r["id"]: r for r in run["receipts"]}
         row["fi"].update(grounding_evals(run["report"], by_id.get))
     data["summary"] = summarize(data["rows"])
+    data["grounding_engine"] = grounding_engine()
+    data["rescored_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
     (OUT / f"{label}.json").write_text(json.dumps(data, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
     (OUT / f"{label}.md").write_text(markdown(data), encoding="utf-8")
     return data

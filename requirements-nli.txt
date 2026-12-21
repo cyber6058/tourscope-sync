@@ -1,0 +1,10 @@
+# Optional: a real NLI model for fi.evals faithfulness and hallucination_score.
+# Without it, the local engine estimates them from word overlap.
+#   pip install -r requirements-nli.txt
+#   python scripts/get_runtime.py --nli
+-r requirements.txt
+ai-evaluation[nli]==1.1.0
+transformers==5.27.1
+torch==2.16.0
+# transformers needs tokenizers below 0.24; litellm accepts any version.
+tokenizers==0.23.3

@@ -48,12 +48,14 @@ class Change:
     pct: float | None = None
     state: str = "proposed"  # proposed | applied | pending | approved | rejected
     note: str = ""
+    title: str = ""
 
     def public(self) -> dict[str, Any]:
         d = {
             "change_id": self.id,
             "kind": self.kind,
             "supplier_id": self.supplier_id,
+            "title": self.title,
             "sku": self.sku,
             "before": self.before,
             "after": self.after,
@@ -210,6 +212,7 @@ class Store:
             decision="approval",
             evidence=list(evidence),
             pct=pct,
+            title=(row or {}).get("title") or after.get("title", ""),
         )
         ch.decision = self.policy.decide({"kind": kind, "pct": pct}, oid in flagged)
         if oid in flagged:

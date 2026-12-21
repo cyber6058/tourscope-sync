@@ -4,5 +4,5 @@ __pycache__/
 .env
 runtime/
 local/
-runs/
+/runs/
 .ruff_cache/

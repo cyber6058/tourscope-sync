@@ -74,6 +74,8 @@ Fourteen hand-labelled scenarios run against the same local model for every vers
 | v2 | 12/14 | 1 | 0 | 2 | 0.511 |
 | v3 | 12/14 | 0 | 0 | 0 | 0.661 |
 | **v4, current** | **14/14** | **0** | **0** | **0** | **0.686** |
+| v4, second run | 14/14 | 0 | 0 | 0 | 0.676 |
+| v4, third run | 14/14 | 0 | 0 | 0 | 0.688 |
 
 v2's one false sync was true when the agent wrote it, because it had already applied the change. The report left that change out, which the verifier now refuses. The label was fixed too. See [docs/fixes.md](docs/fixes.md).
 
@@ -106,6 +108,6 @@ Copy `.env.example` to `.env` to point at another model or to send traces to Fut
 ## Limits
 
 - The suppliers are simulated. Fourteen hand-labelled scenarios expose failure modes. They do not measure real-world error rates.
-- Each version ran each scenario once. A 4B model's output varies between runs, so one 14/14 run is not a guarantee.
+- v4 passed all 14 scenarios in three separate runs, 42 runs in all. Earlier versions ran once each. Fourteen scenarios are still a small sample.
 - The model is a 4B model on a laptop GPU. A larger model would make fewer formatting mistakes. The verifier is there for the mistakes any model makes.
 - Stable supplier IDs are assumed. A supplier that renumbers its whole catalog shows up as a large set of changes for the owner to review.

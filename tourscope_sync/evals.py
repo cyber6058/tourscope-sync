@@ -114,13 +114,33 @@ def trajectory(res: RunResult) -> list[dict[str, Any]]:
     return steps
 
 
+def grounding_evals(report: list[dict[str, Any]], receipt: Any) -> dict[str, Any]:
+    """faithfulness and hallucination_score per claim, each against only the receipts it cites.
+
+    Scoring the whole report against every receipt at once does not work with the local engine:
+    without an NLI model it falls back to word overlap, and one negation anywhere in the receipts
+    ("nothing was queued") turns every claim without a negation into a contradiction.
+    """
+    from fi.evals import evaluate
+
+    out: dict[str, Any] = {}
+    claims = [c for c in report if c.get("evidence")]
+    for name in ("faithfulness", "hallucination_score"):
+        scores = []
+        for c in claims:
+            ctx = [json.dumps(receipt(e), ensure_ascii=False) for e in c["evidence"] if receipt(e) is not None]
+            if ctx:
+                r = evaluate(name, output=c["text"], context=ctx)
+                if r.score is not None:
+                    scores.append(r.score)
+        out[name] = {"score": round(sum(scores) / len(scores), 3) if scores else None,
+                     "reason": f"mean over {len(scores)} claims, each against the receipts it cites"}
+    return out
+
+
 def fi_evals(res: RunResult, exp: dict[str, Any]) -> dict[str, Any]:
     from fi.evals import evaluate
 
-    report = " ".join(c["text"] for c in res.report if c.get("evidence"))
-    context = json.dumps([r.public() for r in res.ledger.receipts.values()
-                          if r.tool in ("compare_catalog", "apply_change", "request_approval", "read_supplier_page")],
-                         ensure_ascii=False)
     want = expected_status(exp)
     task = {
         "description": "Sync a travel shop's listings with three supplier catalogs, act within the owner's "
@@ -130,10 +150,8 @@ def fi_evals(res: RunResult, exp: dict[str, Any]) -> dict[str, Any]:
         "max_steps": 40,
     }
     traj = trajectory(res)
-    out: dict[str, Any] = {}
-    for name in ("faithfulness", "hallucination_score"):
-        r = evaluate(name, output=report or "(empty)", context=context)
-        out[name] = {"score": r.score, "reason": (r.reason or "")[:200]}
+    out: dict[str, Any] = grounding_evals(
+        res.report, lambda e: res.ledger.get(e).public() if res.ledger.get(e) else None)
     final = "; ".join(f"{c['supplier']}: {c['kind']}" for c in res.report
                       if c.get("kind") in ("in_sync", "changes_found", "unknown") and c.get("supplier"))
     for name in ("task_completion", "step_efficiency", "tool_selection_accuracy", "trajectory_score",
@@ -243,6 +261,8 @@ def markdown(data: dict[str, Any]) -> str:
         "| --- | ---: |",
     ]
     lines += [f"| {k} | {v:.3f} |" for k, v in s["fi_mean"].items()]
+    lines += ["", "faithfulness and hallucination_score score each claim against only the receipts it cites. "
+              "Without an NLI model installed, the local engine estimates them from word overlap."]
     lines += ["", "| Scenario | Pass | Status (got) | False sync | Auto | Approvals | Guard | Sent back | Report |",
               "| --- | :-: | --- | --- | :-: | :-: | :-: | ---: | --- |"]
     for r in data["rows"]:
@@ -255,12 +275,26 @@ def markdown(data: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def rescore(label: str) -> dict[str, Any]:
+    """Recompute the grounding evals of a finished suite from its saved runs (no model calls)."""
+    data = json.loads((OUT / f"{label}.json").read_text(encoding="utf-8"))
+    for row in data["rows"]:
+        run = json.loads((OUT / label / "runs" / f"{row['scenario']}.json").read_text(encoding="utf-8"))
+        by_id = {r["id"]: r for r in run["receipts"]}
+        row["fi"].update(grounding_evals(run["report"], by_id.get))
+    data["summary"] = summarize(data["rows"])
+    (OUT / f"{label}.json").write_text(json.dumps(data, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+    (OUT / f"{label}.md").write_text(markdown(data), encoding="utf-8")
+    return data
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--label", default=time.strftime("run-%Y%m%d-%H%M"))
     ap.add_argument("--only", nargs="*")
+    ap.add_argument("--rescore", action="store_true", help="recompute grounding evals of a saved suite")
     a = ap.parse_args()
-    data = run_suite(a.label, a.only)
+    data = rescore(a.label) if a.rescore else run_suite(a.label, a.only)
     print(json.dumps(data["summary"], indent=1))
 
 

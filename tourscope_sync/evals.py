@@ -231,7 +231,6 @@ def run_suite(label: str, only: list[str] | None = None) -> dict[str, Any]:
     rows = []
     for name in only or list(SCENARIOS):
         sc = get_scenario(name)
-        t0 = time.time()
         res = Agent(sc, tracing=tracing).run()
         score = score_run(res, sc.expect)
         fi = fi_evals(res, sc.expect)
@@ -247,7 +246,7 @@ def run_suite(label: str, only: list[str] | None = None) -> dict[str, Any]:
             "tool_calls": sum(1 for e in res.events if e["type"] == "tool"),
             "llm_calls": res.usage.get("llm_calls"),
             "tokens": res.usage.get("prompt_tokens", 0) + res.usage.get("completion_tokens", 0),
-            "seconds": round(time.time() - t0, 1),
+            "seconds": res.seconds,  # the agent's run, not the eval scoring after it
             "trace_id": res.trace_id,
             "run_id": res.run_id,
             "memory_dropped": res.dropped_notes,
@@ -348,6 +347,7 @@ def rescore(label: str) -> dict[str, Any]:
         run = json.loads((OUT / label / "runs" / f"{row['scenario']}.json").read_text(encoding="utf-8"))
         by_id = {r["id"]: r for r in run["receipts"]}
         row["fi"].update(grounding_evals(run["report"], by_id.get))
+        row["seconds"] = run.get("seconds", row["seconds"])
     data["summary"] = summarize(data["rows"])
     data["grounding_engine"] = grounding_engine()
     data["rescored_at"] = time.strftime("%Y-%m-%d %H:%M:%S")

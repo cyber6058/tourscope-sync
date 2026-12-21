@@ -56,19 +56,25 @@ Every version ran all 14 labelled scenarios on the same local model. Run logs fo
 | v2 | timeout_recovers | The agent applied a 3% price change, compared again and reported rail "in sync". That was true by then, but the report never mentioned the change. | Every applied change and approval request must be reported. Receipt-built lines fill the gap. The eval label now accepts "in sync" once every auto change was applied (`77683b6`). |
 | v3 | swap, busy_night | The agent never sent H-105 (new offer) or R-210 (+18%) to the owner. In swap it tried to apply H-105, which the code refused, then reported it as applied, which the verifier removed. Nothing false reached the owner, but the owner was never asked. | Unsent approval changes are open work. If the agent still has not sent them, the approval policy queues them in code, and the report says so (`dc04afc`). |
 | v3 | all | Future AGI faithfulness fell to 0.11. Without an NLI model, the local engine uses word overlap, and one negation anywhere in the receipts turned every plain claim into a "contradiction". | Each claim is scored against only the receipts it cites (`bc36f05`). v1 to v3 were rescored from their saved runs. v0 kept no runs. |
+| v4 | 20 claims | With a real NLI model (`cross-encoder/nli-deberta-v3-base`), Future AGI faithfulness marked 20 of v4's claims as not entailed. Most named a product or SKU that the cited change receipt did not contain, because change records carried only the supplier ID. The verifier checks IDs and numbers, not names, so it let them through. | Change records carry the product title. Receipts are rendered as plain English for the NLI model (`1721b53`). Faithfulness rose from 0.714 to 0.843. |
 
 ### Results by version
+
+Faithfulness here is Future AGI's, scored per claim by the NLI model, rescored for every version from its saved runs.
 
 | Version | Passed | False syncs | Agent's own report | Trimmed | Receipt fallback | Sent back by verifier | Faithfulness |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | v0 (`1619afc`) | 6/14 | 0 | 8 | - | 6 | 28 | n/a |
-| v1 (`3030dca`) | 11/14 | 0 | 9 | - | 5 | 22 | 0.590 |
-| v2 (`395db77`) | 12/14 | 1 | 12 | - | 2 | 10 | 0.511 |
-| v3 (`77683b6`) | 12/14 | 0 | 8 | 6 | 0 | 31 | 0.661 |
-| v4 (`dc04afc`) | **14/14** | **0** | 8 | 6 | **0** | 32 | 0.686 |
+| v1 (`3030dca`) | 11/14 | 0 | 9 | - | 5 | 22 | 0.715 |
+| v2 (`395db77`) | 12/14 | 1 | 12 | - | 2 | 10 | 0.700 |
+| v3 (`77683b6`) | 12/14 | 0 | 8 | 6 | 0 | 31 | 0.706 |
+| v4 (`dc04afc`) | **14/14** | **0** | 8 | 6 | **0** | 32 | 0.714 |
+| v4, run 2 | 14/14 | 0 | 10 | 4 | 0 | 27 | 0.672 |
+| v4, run 3 | 14/14 | 0 | 9 | 5 | 0 | 29 | 0.682 |
+| v5 (`1721b53`) | **14/14** | **0** | 10 | 4 | **0** | 27 | **0.843** |
 
 v2's false sync is the timeout_recovers run described in the fix table. It was true when it was written, so the old label overcounted it.
 
-In v4 the approval policy never had to step in. Once the verifier named the unsent changes as open work, the agent sent them itself. The verifier now sends more reports back (32, against 10 in v2), because it checks more. The median run still takes 29 s on a laptop GPU, and no run ended with the receipt-only fallback.
+In v4 the approval policy never had to step in. Once the verifier named the unsent changes as open work, the agent sent them itself. The verifier now sends more reports back (32, against 10 in v2), because it checks more. With the GPU to itself, v4's median run took 29 s on a laptop, and no run ended with the receipt-only fallback.
 
-Faithfulness for v0 is not shown because the v0 harness kept no run files to rescore. Its whole-report score with the old method was 0.339.
+Faithfulness for v0 is not shown because the v0 harness kept no run files to rescore.

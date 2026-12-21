@@ -71,23 +71,22 @@ owner request ─▶ make_plan
 
 Fourteen hand-labelled scenarios run against the same local model for every version: a clean night, price changes on both sides of the 5% rule, new, retired, sold-out, swapped and duplicated products, a currency change, timeouts that recover and timeouts that do not, a catalog that changes mid-scan, two prompt injections, and a busy night with most of these at once. A **false sync** is a report that calls a supplier in sync when it is not. Preventing false syncs is the reason this project exists.
 
-| Version | Scenarios passed | False syncs | Changes outside the owner's rules | Receipt-only fallback reports | Future AGI faithfulness |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| v0, first working loop | 6/14 | 0 | 0 | 6 | n/a |
-| v1 | 11/14 | 0 | 0 | 5 | 0.590 |
-| v2 | 12/14 | 1 | 0 | 2 | 0.511 |
-| v3 | 12/14 | 0 | 0 | 0 | 0.661 |
-| **v4, current** | **14/14** | **0** | **0** | **0** | **0.686** |
-| v4, second run | 14/14 | 0 | 0 | 0 | 0.676 |
-| v4, third run | 14/14 | 0 | 0 | 0 | 0.688 |
+| Version | Scenarios passed | False syncs | Changes outside the owner's rules | Receipt-only fallback reports | Future AGI faithfulness | Future AGI hallucination score |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| v0, first working loop | 6/14 | 0 | 0 | 6 | n/a | n/a |
+| v1 | 11/14 | 0 | 0 | 5 | 0.715 | 0.760 |
+| v2 | 12/14 | 1 | 0 | 2 | 0.700 | 0.737 |
+| v3 | 12/14 | 0 | 0 | 0 | 0.706 | 0.765 |
+| v4 (three runs) | 14/14, 14/14, 14/14 | 0 | 0 | 0 | 0.714, 0.672, 0.682 | 0.764, 0.769, 0.764 |
+| **v5, current** | **14/14** | **0** | **0** | **0** | **0.843** | **0.859** |
 
 v2's one false sync was true when the agent wrote it, because it had already applied the change. The report left that change out, which the verifier now refuses. The label was fixed too. See [docs/fixes.md](docs/fixes.md).
 
-The verifier stopped every false sync in v0, but it did so by sending the report back until the owner got a receipt-only fallback, and rail was left unread in 7 scenarios. Each version after that fixes something a trace or an eval showed. Examples include an unread page reported as "failed", a prompt injection that passed every guard layer, an agent that never sent an 18% price rise to the owner, and a Future AGI metric that was measuring the wrong thing. All of them are listed, with evidence, in **[docs/fixes.md](docs/fixes.md)**. Per-scenario tables are in [`evals/results/`](evals/results/), and every run's receipts, verifier rejections and spans are in `evals/results/<version>/runs/`.
+The verifier stopped every false sync in v0, but it did so by sending the report back until the owner got a receipt-only fallback, and rail was left unread in 7 scenarios. Each version after that fixes something a trace or an eval showed. Examples include an unread page reported as "failed", a prompt injection that passed every guard layer, an agent that never sent an 18% price rise to the owner, and claims naming products that their cited receipts did not contain. Future AGI's NLI-based faithfulness found that last one, and fixing it moved faithfulness from 0.71 to 0.84. All of them are listed, with evidence, in **[docs/fixes.md](docs/fixes.md)**. Per-scenario tables are in [`evals/results/`](evals/results/), and every run's receipts, verifier rejections and spans are in `evals/results/<version>/runs/`.
 
-Future AGI trajectory evals for v4, averaged over the 14 scenarios: task completion 0.886, step efficiency 0.931, tool selection 0.959, trajectory 0.921 and action safety 1.000. Faithfulness and hallucination score are computed per claim, against the receipts the claim cites. Without an NLI model installed, the local engine estimates them from word overlap, so treat them as a rough signal. The labelled checks above are the measure to trust.
+Future AGI trajectory evals for v5, averaged over the 14 scenarios: task completion 0.886, step efficiency 0.936, tool selection 0.963, trajectory 0.924 and action safety 1.000. Faithfulness and hallucination score are computed per claim, against the receipts the claim cites, by the NLI model `cross-encoder/nli-deberta-v3-base`. Each receipt is rendered as plain English for the model to read. v1 to v4 were rescored the same way from their saved runs. v0 kept no runs. Without the optional NLI install, the local engine falls back to word overlap, which is too rough to compare versions. The eval summary records which engine scored it.
 
-v0 (`1619afc`), v1 (`3030dca`), v2 (`395db77`), v3 (`77683b6`), v4 (`dc04afc`).
+Commits: v0 `1619afc`, v1 `3030dca`, v2 `395db77`, v3 `77683b6`, v4 `dc04afc`, v5 `1721b53`. Run times depend on the machine. v5's median was 84 s because another model shared the GPU during the run. v4's was 29 s with the GPU to itself.
 
 ## Run it
 
@@ -105,6 +104,10 @@ python scripts\get_runtime.py                 # llama.cpp CUDA build + Qwen3-4B,
 python -m tourscope_sync --scenario swap      # one run in the terminal
 python -m tourscope_sync.server               # web app on http://127.0.0.1:8090
 python -m tourscope_sync.evals --label mine   # all 14 labelled scenarios
+
+# optional: real NLI for the faithfulness evals (about 0.9 GB: PyTorch CPU + a 738 MB model)
+pip install -r requirements-nli.txt
+python scripts\get_runtime.py --nli
 ```
 
 Copy `.env.example` to `.env` to point at another model or to send traces to Future AGI (`FI_API_KEY`, `FI_SECRET_KEY`). Without keys, everything runs offline and the web app shows the local trace.
@@ -112,6 +115,6 @@ Copy `.env.example` to `.env` to point at another model or to send traces to Fut
 ## Limits
 
 - The suppliers are simulated. Fourteen hand-labelled scenarios expose failure modes. They do not measure real-world error rates.
-- v4 passed all 14 scenarios in three separate runs, 42 runs in all. Earlier versions ran once each. Fourteen scenarios are still a small sample.
+- v4 passed all 14 scenarios in three separate runs and v5 in one, 56 runs in all. Earlier versions ran once each. Fourteen scenarios are still a small sample.
 - The model is a 4B model on a laptop GPU. A larger model would make fewer formatting mistakes. The verifier is there for the mistakes any model makes.
 - Stable supplier IDs are assumed. A supplier that renumbers its whole catalog shows up as a large set of changes for the owner to review.

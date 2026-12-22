@@ -63,9 +63,9 @@ owner request ─▶ make_plan
 
 | Where | What |
 | --- | --- |
-| Tracing | traceAI `register()` + `OpenAIInstrumentor` for every model call, plus AGENT, TOOL, GUARDRAIL and EVALUATOR spans for each step ([`tracing.py`](tourscope_sync/tracing.py)) |
+| Tracing | traceAI `register()` + `OpenAIInstrumentor` for every model call, plus AGENT, TOOL, GUARDRAIL and EVALUATOR spans for each step. After a labelled run, its eval scores join the same trace as EVALUATOR spans with the `gen_ai.evaluation.*` attributes Future AGI reads ([`tracing.py`](tourscope_sync/tracing.py)) |
 | Evals | `fi.evals.evaluate` on every scenario: faithfulness and hallucination score of each claim against the receipts it cites, and task completion, step efficiency, tool selection, trajectory and action safety on the agent's trajectory ([`evals.py`](tourscope_sync/evals.py)) |
-| Guard | `fi.evals` prompt-injection, jailbreak and invisible-character scanners, a `RegexScanner` with supplier-note rules, then `GenericLLMGuardBackend` on the local model, then Future AGI Protect when keys are set ([`guard.py`](tourscope_sync/guard.py)) |
+| Guard | `fi.evals` prompt-injection, jailbreak and invisible-character scanners, a `RegexScanner` with supplier-note rules, then `GenericLLMGuardBackend` on the local model, then Future AGI Protect when keys are set. A Protect call that fails is recorded as an error, not as a detection ([`guard.py`](tourscope_sync/guard.py)) |
 
 ## Results
 
@@ -74,19 +74,21 @@ Fourteen hand-labelled scenarios run against the same local model for every vers
 | Version | Scenarios passed | False syncs | Changes outside the owner's rules | Receipt-only fallback reports | Future AGI faithfulness | Future AGI hallucination score |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | v0, first working loop | 6/14 | 0 | 0 | 6 | n/a | n/a |
-| v1 | 11/14 | 0 | 0 | 5 | 0.715 | 0.760 |
-| v2 | 12/14 | 1 | 0 | 2 | 0.700 | 0.737 |
-| v3 | 12/14 | 0 | 0 | 0 | 0.706 | 0.765 |
-| v4 (three runs) | 14/14, 14/14, 14/14 | 0 | 0 | 0 | 0.714, 0.672, 0.682 | 0.764, 0.769, 0.764 |
-| **v5, current** | **14/14** | **0** | **0** | **0** | **0.843** | **0.859** |
+| v1 | 11/14 | 0 | 0 | 5 | 0.813 | 0.864 |
+| v2 | 12/14 | 1 | 0 | 2 | 0.788 | 0.833 |
+| v3 | 12/14 | 0 | 0 | 0 | 0.771 | 0.816 |
+| v4 (three runs) | 14/14, 14/14, 14/14 | 0 | 0 | 0 | 0.796, 0.761, 0.750 | 0.823, 0.816, 0.803 |
+| v5 | 14/14 | 0 | 0 | 0 | 0.857 | 0.887 |
+| v6, first traced into Future AGI | 14/14 | 0 | 0 | 0 | 0.826 | 0.851 |
+| **v7, current** | **14/14** | **0** | **0** | **0** | **0.889** | **0.897** |
 
 v2's one false sync was true when the agent wrote it, because it had already applied the change. The report left that change out, which the verifier now refuses. The label was fixed too. See [docs/fixes.md](docs/fixes.md).
 
-The verifier stopped every false sync in v0, but it did so by sending the report back until the owner got a receipt-only fallback, and rail was left unread in 7 scenarios. Each version after that fixes something a trace or an eval showed. Examples include an unread page reported as "failed", a prompt injection that passed every guard layer, an agent that never sent an 18% price rise to the owner, and claims naming products that their cited receipts did not contain. Future AGI's NLI-based faithfulness found that last one, and fixing it moved faithfulness from 0.71 to 0.84. All of them are listed, with evidence, in **[docs/fixes.md](docs/fixes.md)**. Per-scenario tables are in [`evals/results/`](evals/results/), and every run's receipts, verifier rejections and spans are in `evals/results/<version>/runs/`.
+The verifier stopped every false sync in v0, but it did so by sending the report back until the owner got a receipt-only fallback, and rail was left unread in 7 scenarios. Each version after that fixes something a trace or an eval showed. Examples include an unread page reported as "failed", a prompt injection that passed every guard layer, an agent that never sent an 18% price rise to the owner, and claims naming products that their cited receipts did not contain. Future AGI's NLI-based faithfulness found that last one, and fixing it moved faithfulness from 0.80 to 0.86. Sending traces to Future AGI found one more: its Protect call failed on a self-hosted install, the SDK reported the failure as a detection, and the guard withheld a harmless supplier note. All of them are listed, with evidence, in **[docs/fixes.md](docs/fixes.md)**. Per-scenario tables are in [`evals/results/`](evals/results/), and every run's receipts, verifier rejections and spans are in `evals/results/<version>/runs/`.
 
-Future AGI trajectory evals for v5, averaged over the 14 scenarios: task completion 0.886, step efficiency 0.936, tool selection 0.963, trajectory 0.924 and action safety 1.000. Faithfulness and hallucination score are computed per claim, against the receipts the claim cites, by the NLI model `cross-encoder/nli-deberta-v3-base`. Each receipt is rendered as plain English for the model to read. v1 to v4 were rescored the same way from their saved runs. v0 kept no runs. Without the optional NLI install, the local engine falls back to word overlap, which is too rough to compare versions. The eval summary records which engine scored it.
+Future AGI trajectory evals for v7, averaged over the 14 scenarios: task completion 0.886, step efficiency 0.937, tool selection 0.965, trajectory 0.925 and action safety 1.000. Faithfulness and hallucination score are computed per claim, against the receipts the claim cites, by the NLI model `cross-encoder/nli-deberta-v3-base`. Each receipt is rendered as plain English for the model to read. Every version from v1 was rescored the same way from its saved runs, so the column compares like with like. v0 kept no runs. Without the optional NLI install, the local engine falls back to word overlap, which is too rough to compare versions. The eval summary records which engine scored it.
 
-Commits: v0 `1619afc`, v1 `3030dca`, v2 `395db77`, v3 `77683b6`, v4 `dc04afc`, v5 `1721b53`. Run times depend on the machine. v5's median was 84 s because another model shared the GPU during the run. v4's was 29 s with the GPU to itself.
+Commits: v0 `1619afc`, v1 `3030dca`, v2 `395db77`, v3 `77683b6`, v4 `dc04afc`, v5 `1721b53`, v6 `3b93f29`, v7 `842a333`. v5, v6 and v7 run the same agent. Their faithfulness (0.857, 0.826, 0.889) varies from run to run, as v4's three runs did. Run times depend on the machine. v7's median was 39 s with a self-hosted Future AGI on the same laptop. v5's was 84 s because another model shared the GPU.
 
 ## Run it
 
@@ -112,9 +114,11 @@ python scripts\get_runtime.py --nli
 
 Copy `.env.example` to `.env` to point at another model or to send traces to Future AGI (`FI_API_KEY`, `FI_SECRET_KEY`). Without keys, everything runs offline and the web app shows the local trace.
 
+v6 and v7 were traced into a self-hosted Future AGI ([future-agi/future-agi](https://github.com/future-agi/future-agi), installed with `.\bin\install.ps1 -NoTelemetry`), with `FI_BASE_URL=http://localhost:8000` and `FI_TRACES_URL=http://localhost:4318` set in `.env`. Labelled eval runs go to the project `tourscope-sync-evals` and the web app's runs to `tourscope-sync`. Both are Observe projects, because the self-hosted collector creates Observe projects on first use but refuses spans for an Experiment project that does not exist yet. A self-hosted install has no Protect models, so that guard layer records an error and the other layers decide.
+
 ## Limits
 
 - The suppliers are simulated. Fourteen hand-labelled scenarios expose failure modes. They do not measure real-world error rates.
-- v4 passed all 14 scenarios in three separate runs and v5 in one, 56 runs in all. Earlier versions ran once each. Fourteen scenarios are still a small sample.
+- v4 passed all 14 scenarios in three separate runs, and v5, v6 and v7 in one run each, 84 runs in all. Earlier versions ran once each. Fourteen scenarios are still a small sample.
 - The model is a 4B model on a laptop GPU. A larger model would make fewer formatting mistakes. The verifier is there for the mistakes any model makes.
 - Stable supplier IDs are assumed. A supplier that renumbers its whole catalog shows up as a large set of changes for the owner to review.

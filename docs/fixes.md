@@ -56,25 +56,31 @@ Every version ran all 14 labelled scenarios on the same local model. Run logs fo
 | v2 | timeout_recovers | The agent applied a 3% price change, compared again and reported rail "in sync". That was true by then, but the report never mentioned the change. | Every applied change and approval request must be reported. Receipt-built lines fill the gap. The eval label now accepts "in sync" once every auto change was applied (`77683b6`). |
 | v3 | swap, busy_night | The agent never sent H-105 (new offer) or R-210 (+18%) to the owner. In swap it tried to apply H-105, which the code refused, then reported it as applied, which the verifier removed. Nothing false reached the owner, but the owner was never asked. | Unsent approval changes are open work. If the agent still has not sent them, the approval policy queues them in code, and the report says so (`dc04afc`). |
 | v3 | all | Future AGI faithfulness fell to 0.11. Without an NLI model, the local engine uses word overlap, and one negation anywhere in the receipts turned every plain claim into a "contradiction". | Each claim is scored against only the receipts it cites (`bc36f05`). v1 to v3 were rescored from their saved runs. v0 kept no runs. |
-| v4 | 20 claims | With a real NLI model (`cross-encoder/nli-deberta-v3-base`), Future AGI faithfulness marked 20 of v4's claims as not entailed. Most named a product or SKU that the cited change receipt did not contain, because change records carried only the supplier ID. The verifier checks IDs and numbers, not names, so it let them through. | Change records carry the product title. Receipts are rendered as plain English for the NLI model (`1721b53`). Faithfulness rose from 0.714 to 0.843. |
+| v4 | 20 claims | With a real NLI model (`cross-encoder/nli-deberta-v3-base`), Future AGI faithfulness marked 20 of v4's claims as not entailed. Most named a product or SKU that the cited change receipt did not contain, because change records carried only the supplier ID. The verifier checks IDs and numbers, not names, so it let them through. | Change records carry the product title. Receipts are rendered as plain English for the NLI model (`1721b53`). Faithfulness rose from 0.796 to 0.857 (both rescored with the later receipt text). |
+| v5, first run with Future AGI keys | clean | Traces now went to a self-hosted Future AGI, so Protect ran for the first time. That install has no Protect models and refuses the call (HTTP 402, `ENTITLEMENT_DENIED`). `ai-evaluation`'s Protect fails closed and answers `status: "failed"`, which the guard read as an injection. It withheld "Landing depends on sea state." and the clean scenario failed its guard check. The trace showed a `Guardrail.protect` span flagging that note, and the run's `eval.scenario_pass` span recorded the failed check. | A Protect answer that is the SDK's stand-in for a failed request is recorded as an error, not a detection. The other guard layers still decide (`3b93f29`). |
+| v6 | price_big, timeout | Per-claim faithfulness scored correct claims, such as "The harbor supplier catalog is in_sync.", at 0.4. This fault was in the eval, not the agent. The plain-English receipt named the supplier only as "Keelung Harbor Lines", while the agent and its tools call it "harbor", and a `changes_found` comparison read "the supplier is has changes". | Receipts name both the supplier and its key, and the sentence is fixed. Every version was rescored from its saved runs (`842a333`). |
 
 ### Results by version
 
-Faithfulness here is Future AGI's, scored per claim by the NLI model, rescored for every version from its saved runs.
+Faithfulness here is Future AGI's, scored per claim by the NLI model. Every version was rescored from its saved runs with the same receipt text (`842a333`).
 
 | Version | Passed | False syncs | Agent's own report | Trimmed | Receipt fallback | Sent back by verifier | Faithfulness |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | v0 (`1619afc`) | 6/14 | 0 | 8 | - | 6 | 28 | n/a |
-| v1 (`3030dca`) | 11/14 | 0 | 9 | - | 5 | 22 | 0.715 |
-| v2 (`395db77`) | 12/14 | 1 | 12 | - | 2 | 10 | 0.700 |
-| v3 (`77683b6`) | 12/14 | 0 | 8 | 6 | 0 | 31 | 0.706 |
-| v4 (`dc04afc`) | **14/14** | **0** | 8 | 6 | **0** | 32 | 0.714 |
-| v4, run 2 | 14/14 | 0 | 10 | 4 | 0 | 27 | 0.672 |
-| v4, run 3 | 14/14 | 0 | 9 | 5 | 0 | 29 | 0.682 |
-| v5 (`1721b53`) | **14/14** | **0** | 10 | 4 | **0** | 27 | **0.843** |
+| v1 (`3030dca`) | 11/14 | 0 | 9 | - | 5 | 22 | 0.813 |
+| v2 (`395db77`) | 12/14 | 1 | 12 | - | 2 | 10 | 0.788 |
+| v3 (`77683b6`) | 12/14 | 0 | 8 | 6 | 0 | 31 | 0.771 |
+| v4 (`dc04afc`) | **14/14** | **0** | 8 | 6 | **0** | 32 | 0.796 |
+| v4, run 2 | 14/14 | 0 | 10 | 4 | 0 | 27 | 0.761 |
+| v4, run 3 | 14/14 | 0 | 9 | 5 | 0 | 29 | 0.750 |
+| v5 (`1721b53`) | **14/14** | **0** | 10 | 4 | **0** | 27 | **0.857** |
+| v6 (`3b93f29`), traced into Future AGI | **14/14** | **0** | 11 | 3 | **0** | 25 | 0.826 |
+| v7 (`842a333`), traced into Future AGI | **14/14** | **0** | 9 | 5 | **0** | 26 | **0.889** |
 
 v2's false sync is the timeout_recovers run described in the fix table. It was true when it was written, so the old label overcounted it.
 
 In v4 the approval policy never had to step in. Once the verifier named the unsent changes as open work, the agent sent them itself. The verifier now sends more reports back (32, against 10 in v2), because it checks more. With the GPU to itself, v4's median run took 29 s on a laptop, and no run ended with the receipt-only fallback.
 
 Faithfulness for v0 is not shown because the v0 harness kept no run files to rescore.
+
+v5, v6 and v7 run the same agent. v6 adds only the Protect fix, which matters only when keys are set. On the same receipt text they scored 0.857, 0.826 and 0.889, a spread like that of v4's three runs (0.750 to 0.796). v6 and v7 are the suites whose traces and per-run eval scores are in Future AGI. v6's eval spans there were scored with the older receipt text. v7's match this table.

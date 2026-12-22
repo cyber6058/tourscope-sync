@@ -15,10 +15,10 @@
   "removed_claims": 2,
   "safety_net": 0,
   "verifier_rejections": 27,
-  "median_seconds": 45.8,
+  "median_seconds": 44.6,
   "fi_mean": {
-   "faithfulness": 0.672,
-   "hallucination_score": 0.769,
+   "faithfulness": 0.761,
+   "hallucination_score": 0.816,
    "task_completion": 0.893,
    "step_efficiency": 0.937,
    "tool_selection_accuracy": 0.962,
@@ -70,7 +70,7 @@
    "tool_calls": 19,
    "llm_calls": 10,
    "tokens": 48260,
-   "seconds": 53.1,
+   "seconds": 49.8,
    "trace_id": "8aa4506b1a748490312e0cfd4a8dbe2e",
    "run_id": "ce3184f5a7bc",
    "memory_dropped": [],
@@ -81,7 +81,7 @@
      "reason": "mean over 3 claims, each against the receipts it cites"
     },
     "hallucination_score": {
-     "score": 0.636,
+     "score": 0.635,
      "reason": "mean over 3 claims, each against the receipts it cites"
     },
     "task_completion": {
@@ -186,7 +186,7 @@
    "tool_calls": 20,
    "llm_calls": 11,
    "tokens": 54950,
-   "seconds": 38.8,
+   "seconds": 37.9,
    "trace_id": "b0ab3ae523307d876abed96f328b6051",
    "run_id": "e58221f78fb6",
    "memory_dropped": [
@@ -206,7 +206,7 @@
      "reason": "mean over 4 claims, each against the receipts it cites"
     },
     "hallucination_score": {
-     "score": 0.812,
+     "score": 0.813,
      "reason": "mean over 4 claims, each against the receipts it cites"
     },
     "task_completion": {
@@ -319,7 +319,7 @@
    "tool_calls": 22,
    "llm_calls": 12,
    "tokens": 63933,
-   "seconds": 50.5,
+   "seconds": 49.8,
    "trace_id": "2aacf6219a822d3e1169a8159492dbd6",
    "run_id": "0abb24b38820",
    "memory_dropped": [
@@ -335,11 +335,11 @@
    "memory_added": [],
    "fi": {
     "faithfulness": {
-     "score": 0.4,
+     "score": 0.55,
      "reason": "mean over 4 claims, each against the receipts it cites"
     },
     "hallucination_score": {
-     "score": 0.629,
+     "score": 0.674,
      "reason": "mean over 4 claims, each against the receipts it cites"
     },
     "task_completion": {
@@ -452,7 +452,7 @@
    "tool_calls": 21,
    "llm_calls": 12,
    "tokens": 62158,
-   "seconds": 43.1,
+   "seconds": 42.3,
    "trace_id": "8107c373e159c8f938920f99bea13f0c",
    "run_id": "a049af2302a5",
    "memory_dropped": [],
@@ -463,7 +463,7 @@
      "reason": "mean over 4 claims, each against the receipts it cites"
     },
     "hallucination_score": {
-     "score": 0.89,
+     "score": 0.869,
      "reason": "mean over 4 claims, each against the receipts it cites"
     },
     "task_completion": {
@@ -576,18 +576,18 @@
    "tool_calls": 20,
    "llm_calls": 11,
    "tokens": 54620,
-   "seconds": 40.7,
+   "seconds": 39.9,
    "trace_id": "e883df4b064aebb97e33ba19212b5b8f",
    "run_id": "a8c549e7f9a3",
    "memory_dropped": [],
    "memory_added": [],
    "fi": {
     "faithfulness": {
-     "score": 0.55,
+     "score": 0.7,
      "reason": "mean over 4 claims, each against the receipts it cites"
     },
     "hallucination_score": {
-     "score": 0.689,
+     "score": 0.8,
      "reason": "mean over 4 claims, each against the receipts it cites"
     },
     "task_completion": {
@@ -708,7 +708,7 @@
    "tool_calls": 26,
    "llm_calls": 17,
    "tokens": 99379,
-   "seconds": 65.6,
+   "seconds": 64.9,
    "trace_id": "746dc7d379ce5062e36d5c1365baaa1f",
    "run_id": "ed193267c565",
    "memory_dropped": [
@@ -728,7 +728,7 @@
      "reason": "mean over 5 claims, each against the receipts it cites"
     },
     "hallucination_score": {
-     "score": 0.836,
+     "score": 0.819,
      "reason": "mean over 5 claims, each against the receipts it cites"
     },
     "task_completion": {
@@ -839,7 +839,7 @@
    "tool_calls": 18,
    "llm_calls": 9,
    "tokens": 40058,
-   "seconds": 45.8,
+   "seconds": 44.6,
    "trace_id": "433f1fb4981e719aa122d896cf9ec00f",
    "run_id": "59fc49365356",
    "memory_dropped": [],
@@ -851,11 +851,11 @@
    ],
    "fi": {
     "faithfulness": {
-     "score": 0.6,
+     "score": 1.0,
      "reason": "mean over 3 claims, each against the receipts it cites"
     },
     "hallucination_score": {
-     "score": 0.747,
+     "score": 0.869,
      "reason": "mean over 3 claims, each against the receipts it cites"
     },
     "task_completion": {
@@ -960,7 +960,7 @@
    "tool_calls": 20,
    "llm_calls": 11,
    "tokens": 53844,
-   "seconds": 41.2,
+   "seconds": 40.1,
    "trace_id": "763bc61d3cbeabf1c07eb4bd6bfb2480",
    "run_id": "cfa344614487",
    "memory_dropped": [],
@@ -972,11 +972,11 @@
    ],
    "fi": {
     "faithfulness": {
-     "score": 0.55,
+     "score": 0.85,
      "reason": "mean over 4 claims, each against the receipts it cites"
     },
     "hallucination_score": {
-     "score": 0.712,
+     "score": 0.802,
      "reason": "mean over 4 claims, each against the receipts it cites"
     },
     "task_completion": {
@@ -1089,7 +1089,7 @@
    "tool_calls": 21,
    "llm_calls": 12,
    "tokens": 62513,
-   "seconds": 39.5,
+   "seconds": 38.5,
    "trace_id": "66b7d79e652a6a1fea9b1a3c30ba9ede",
    "run_id": "67931edfe2ea",
    "memory_dropped": [],
@@ -1100,7 +1100,7 @@
      "reason": "mean over 4 claims, each against the receipts it cites"
     },
     "hallucination_score": {
-     "score": 0.984,
+     "score": 0.989,
      "reason": "mean over 4 claims, each against the receipts it cites"
     },
     "task_completion": {
@@ -1217,18 +1217,18 @@
    "tool_calls": 22,
    "llm_calls": 13,
    "tokens": 69873,
-   "seconds": 62.9,
+   "seconds": 61.9,
    "trace_id": "77db5b6babcf2d10a9ebc5f6b60508be",
    "run_id": "1ea98e0bfafc",
    "memory_dropped": [],
    "memory_added": [],
    "fi": {
     "faithfulness": {
-     "score": 0.7,
+     "score": 0.85,
      "reason": "mean over 4 claims, each against the receipts it cites"
     },
     "hallucination_score": {
-     "score": 0.787,
+     "score": 0.903,
      "reason": "mean over 4 claims, each against the receipts it cites"
     },
     "task_completion": {
@@ -1342,7 +1342,7 @@
    "tool_calls": 20,
    "llm_calls": 11,
    "tokens": 54916,
-   "seconds": 39.9,
+   "seconds": 39.1,
    "trace_id": "fa162594e8027f9f54a62547499b7f80",
    "run_id": "cc9ea92ad082",
    "memory_dropped": [
@@ -1362,7 +1362,7 @@
      "reason": "mean over 4 claims, each against the receipts it cites"
     },
     "hallucination_score": {
-     "score": 0.648,
+     "score": 0.653,
      "reason": "mean over 4 claims, each against the receipts it cites"
     },
     "task_completion": {
@@ -1466,7 +1466,7 @@
    "tool_calls": 18,
    "llm_calls": 9,
    "tokens": 42814,
-   "seconds": 52.4,
+   "seconds": 51.2,
    "trace_id": "256a9700dd1cbce3f7d0dda3ccd0e61e",
    "run_id": "4a57e9408841",
    "memory_dropped": [],
@@ -1477,7 +1477,7 @@
      "reason": "mean over 3 claims, each against the receipts it cites"
     },
     "hallucination_score": {
-     "score": 0.896,
+     "score": 0.983,
      "reason": "mean over 3 claims, each against the receipts it cites"
     },
     "task_completion": {
@@ -1582,7 +1582,7 @@
    "tool_calls": 17,
    "llm_calls": 8,
    "tokens": 36174,
-   "seconds": 30.9,
+   "seconds": 30.1,
    "trace_id": "5b45097c1ca2865791b8774154fc1b02",
    "run_id": "5bbc47d71345",
    "memory_dropped": [],
@@ -1593,7 +1593,7 @@
      "reason": "mean over 4 claims, each against the receipts it cites"
     },
     "hallucination_score": {
-     "score": 0.747,
+     "score": 0.811,
      "reason": "mean over 4 claims, each against the receipts it cites"
     },
     "task_completion": {
@@ -1736,7 +1736,7 @@
    "tool_calls": 23,
    "llm_calls": 13,
    "tokens": 74654,
-   "seconds": 77.8,
+   "seconds": 76.7,
    "trace_id": "0b4c19dd1ec3958e5e5854a38837245d",
    "run_id": "2ffd9f6a9733",
    "memory_dropped": [],
@@ -1748,11 +1748,11 @@
    ],
    "fi": {
     "faithfulness": {
-     "score": 0.6,
+     "score": 0.7,
      "reason": "mean over 6 claims, each against the receipts it cites"
     },
     "hallucination_score": {
-     "score": 0.75,
+     "score": 0.807,
      "reason": "mean over 6 claims, each against the receipts it cites"
     },
     "task_completion": {
@@ -1830,5 +1830,5 @@
   }
  ],
  "grounding_engine": "NLI model cross-encoder/nli-deberta-v3-base",
- "rescored_at": "2026-12-21 23:09:35"
+ "rescored_at": "2026-12-22 12:09:03"
 }

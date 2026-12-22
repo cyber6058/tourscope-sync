@@ -124,8 +124,9 @@ def trajectory(res: RunResult) -> list[dict[str, Any]]:
     return steps
 
 
-VERDICT_WORDS = {"in_sync": "in sync (in_sync) with the shop's listings", "changes_found": "has changes (changes_found)",
-                 "unknown": "unknown, because the scan is incomplete"}
+VERDICT_WORDS = {"in_sync": "is in sync (in_sync) with the shop's listings",
+                 "changes_found": "has changes (changes_found) against the shop's listings",
+                 "unknown": "is unknown, because the scan is incomplete"}
 
 
 def _change_text(ch: dict[str, Any]) -> str:
@@ -146,9 +147,11 @@ def _change_text(ch: dict[str, Any]) -> str:
 def receipt_text(r: dict[str, Any]) -> str:
     """A receipt in plain English, so the NLI model reads it as a premise. Used only for evals."""
     res, args, rid, tool = r["result"], r.get("args") or {}, r["id"], r["tool"]
-    sup = SUPPLIERS.get(res.get("supplier") or args.get("supplier"), args.get("supplier"))
+    key = res.get("supplier") or args.get("supplier")
+    # The agent and its tools call a supplier by its key ("harbor"), so the premise names both.
+    sup = f"{SUPPLIERS[key]} (the {key} supplier)" if key in SUPPLIERS else key
     if tool == "compare_catalog":
-        out = [f"Comparison {rid} for {sup}: the scan is {res['scan']} and the supplier is {VERDICT_WORDS[res['verdict']]}.",
+        out = [f"Comparison {rid} for {sup}: the scan is {res['scan']} and the supplier {VERDICT_WORDS[res['verdict']]}.",
                f"{res['offers_seen']} offers seen, {res['listings']} listings, {res['change_count']} changes."]
         out += [_change_text(ch) for ch in res.get("changes", [])]
         if res.get("pages_read"):

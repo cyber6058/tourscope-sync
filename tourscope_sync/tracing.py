@@ -16,6 +16,7 @@ from opentelemetry import trace
 from opentelemetry.sdk.trace import SpanLimits, TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+from opentelemetry.trace import NonRecordingSpan, SpanContext, TraceFlags
 
 PROJECT = os.getenv("FI_PROJECT_NAME", "tourscope-sync")
 KIND = "gen_ai.span.kind"
@@ -38,10 +39,13 @@ def setup(version: str | None = None) -> "Tracing":
         from fi_instrumentation import register
         from fi_instrumentation.fi_types import ProjectType
 
+        # Eval suites go to their own Observe project, labelled by metadata. The
+        # self-hosted collector auto-creates Observe projects only: spans for an
+        # Experiment project nobody created first are refused with 503 forever.
         provider = register(
             project_name=PROJECT if not version else f"{PROJECT}-evals",
-            project_type=ProjectType.EXPERIMENT if version else ProjectType.OBSERVE,
-            project_version_name=version,
+            project_type=ProjectType.OBSERVE,
+            metadata={"eval_suite": version} if version else None,
             set_global_tracer_provider=False,
             verbose=False,
             span_limits=LIMITS,
@@ -82,6 +86,36 @@ class Tracing:
     def output(sp: trace.Span, value: Any) -> None:
         sp.set_attribute("output.value", _dump(value))
         sp.set_attribute("output.mime_type", "application/json")
+
+    def record_evals(self, trace_id: str, parent_span_id: str, results: dict[str, dict[str, Any]],
+                     suite: str | None = None) -> int:
+        """Attach a finished run's eval results to its trace, one EVALUATOR span per metric.
+
+        Each span sits under the run's root span and carries the OTel GenAI evaluation
+        attributes (gen_ai.evaluation.*) that Future AGI reads, so the scores appear in
+        the same trace as the run they judge.
+        """
+        parent = trace.set_span_in_context(NonRecordingSpan(SpanContext(
+            trace_id=int(trace_id, 16), span_id=int(parent_span_id, 16), is_remote=True,
+            trace_flags=TraceFlags(TraceFlags.SAMPLED))))
+        n = 0
+        for name, r in results.items():
+            score = r.get("score")
+            if score is None:
+                continue
+            with self.tracer.start_as_current_span(f"eval.{name}", context=parent) as sp:
+                sp.set_attribute(KIND, "EVALUATOR")
+                sp.set_attribute("gen_ai.evaluation.name", name)
+                sp.set_attribute("gen_ai.evaluation.score.value", float(score))
+                sp.set_attribute("gen_ai.evaluation.target_span_id", parent_span_id)
+                sp.set_attribute(f"eval.{name}", float(score))
+                if r.get("reason"):
+                    sp.set_attribute("gen_ai.evaluation.explanation", str(r["reason"])[:1000])
+                    sp.set_attribute(f"eval.{name}.reason", str(r["reason"])[:1000])
+                if suite:
+                    sp.set_attribute("eval.suite", suite)
+            n += 1
+        return n
 
     def flush(self) -> None:
         self.provider.force_flush()

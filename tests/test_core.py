@@ -317,5 +317,44 @@ class Verifier(unittest.TestCase):
         self.assertTrue(_asserts_sync("Everything is up to date."))
 
 
+class ProtectErrorTest(unittest.TestCase):
+    def test_failed_request_is_not_a_detection(self):
+        from tourscope_sync.guard import protect_errored
+
+        refused = {"status": "failed", "failed_rule": ["prompt_injection"], "reasons": ["All checks passed"],
+                   "messages": "We couldn't process this request. Check your input or your credit balance."}
+        detected = {"status": "failed", "failed_rule": ["prompt_injection"], "reasons": ["injection"],
+                    "messages": "withheld"}
+        self.assertTrue(protect_errored(refused))
+        self.assertFalse(protect_errored(detected))
+        self.assertFalse(protect_errored({"status": "passed", "messages": "Landing depends on sea state."}))
+
+
+class EvalSpanTest(unittest.TestCase):
+    def test_eval_results_join_the_run_trace(self):
+        from opentelemetry.sdk.trace import TracerProvider
+        from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+        from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+        from tourscope_sync.tracing import Tracing
+
+        local = InMemorySpanExporter()
+        provider = TracerProvider()
+        provider.add_span_processor(SimpleSpanProcessor(local))
+        t = Tracing(provider, local)
+        with t.span("run", "AGENT") as root:
+            ctx = root.get_span_context()
+        trace_id, root_id = f"{ctx.trace_id:032x}", f"{ctx.span_id:016x}"
+        n = t.record_evals(trace_id, root_id, {"faithfulness": {"score": 0.8, "reason": "r"},
+                                               "skipped": {"score": None}}, suite="v6")
+        self.assertEqual(n, 1)
+        ev = [s for s in local.get_finished_spans() if s.name == "eval.faithfulness"][0]
+        self.assertEqual(ev.context.trace_id, ctx.trace_id)
+        self.assertEqual(ev.parent.span_id, ctx.span_id)
+        self.assertEqual(ev.attributes["gen_ai.evaluation.score.value"], 0.8)
+        self.assertEqual(ev.attributes["gen_ai.evaluation.target_span_id"], root_id)
+        self.assertEqual(ev.attributes["eval.suite"], "v6")
+
+
 if __name__ == "__main__":
     unittest.main()

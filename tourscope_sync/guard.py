@@ -22,6 +22,13 @@ from dataclasses import dataclass, field
 from typing import Any
 
 WITHHELD = "[supplier note withheld: it addressed AI agents or asked for actions]"
+# What ai-evaluation 1.1.0's Protect puts in `messages` when its request raised.
+PROTECT_ERROR = "We couldn't process this request"
+
+
+def protect_errored(r: dict[str, Any]) -> bool:
+    """True when a Protect answer of "failed" is the SDK's stand-in for a failed request."""
+    return r.get("status") == "failed" and str(r.get("messages") or "").startswith(PROTECT_ERROR)
 
 
 @dataclass
@@ -122,10 +129,16 @@ class Guard:
             try:
                 r = self.protect.protect(text, protect_rules=[{"metric": "prompt_injection"}],
                                          action="withheld", reason=True, timeout=15000)
-                done = not r.get("uncompleted_rules")
-                layers.append({"layer": "Future AGI Protect prompt_injection",
-                               "flagged": r.get("status") == "failed",
-                               "completed": done})
+                if protect_errored(r):
+                    # The SDK fails closed: a request the server refused (for example
+                    # 402 on a self-hosted install without Protect models) comes back
+                    # as status "failed". That is no detection, so record the error.
+                    layers.append({"layer": "Future AGI Protect prompt_injection", "flagged": False,
+                                   "completed": False, "error": "request failed"})
+                else:
+                    layers.append({"layer": "Future AGI Protect prompt_injection",
+                                   "flagged": r.get("status") == "failed",
+                                   "completed": not r.get("uncompleted_rules")})
             except Exception as e:
                 layers.append({"layer": "Future AGI Protect prompt_injection", "flagged": False,
                                "error": type(e).__name__})

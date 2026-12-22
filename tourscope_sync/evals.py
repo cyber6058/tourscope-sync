@@ -234,6 +234,15 @@ def run_suite(label: str, only: list[str] | None = None) -> dict[str, Any]:
         res = Agent(sc, tracing=tracing).run()
         score = score_run(res, sc.expect)
         fi = fi_evals(res, sc.expect)
+        root = next((s["span_id"] for s in res.spans if s.get("parent") is None), None)
+        if root and res.trace_id:
+            failed = [k for k, ok in score["checks"].items() if not ok]
+            tracing.record_evals(res.trace_id, root, {
+                **fi,
+                "scenario_pass": {"score": 1.0 if score["pass"] else 0.0,
+                                  "reason": f"false_sync={score['false_sync']}; failed checks: "
+                                            f"{', '.join(failed) or 'none'}"},
+            }, suite=label)
         row = {
             "scenario": name,
             "summary": sc.summary,

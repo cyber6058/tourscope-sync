@@ -67,6 +67,18 @@ owner request ─▶ make_plan
 | Evals | `fi.evals.evaluate` on every scenario: faithfulness and hallucination score of each claim against the receipts it cites, and task completion, step efficiency, tool selection, trajectory and action safety on the agent's trajectory ([`evals.py`](tourscope_sync/evals.py)) |
 | Guard | `fi.evals` prompt-injection, jailbreak and invisible-character scanners, a `RegexScanner` with supplier-note rules, then `GenericLLMGuardBackend` on the local model, then Future AGI Protect when keys are set. A Protect call that fails is recorded as an error, not as a detection ([`guard.py`](tourscope_sync/guard.py)) |
 
+The v7 run in a self-hosted Future AGI, scenario `busy_night`:
+
+![The root span of one sync run: the request, and the claims the agent reported after the verifier checked them](docs/screenshots/fagi-trace-root.jpg)
+
+![A GUARDRAIL span that withheld the injected note on H-106 before the model read the page](docs/screenshots/fagi-guard-flagged.jpg)
+
+![The span that found the Protect fix: status "failed" with failed_rule prompt_injection, but the message is a request error and the reason is "All checks passed"](docs/screenshots/fagi-protect-error.jpg)
+
+![An eval score in the trace: eval.faithfulness 0.9, the mean over the run's 6 claims, with target_span_id pointing at the run's root span](docs/screenshots/fagi-eval-span.jpg)
+
+These scores are spans we write, so they show under each span's attributes. The trace's Evals tab lists only evals the platform runs itself, which need a hosted judge model, so it is empty here.
+
 ## Results
 
 Fourteen hand-labelled scenarios run against the same local model for every version: a clean night, price changes on both sides of the 5% rule, new, retired, sold-out, swapped and duplicated products, a currency change, timeouts that recover and timeouts that do not, a catalog that changes mid-scan, two prompt injections, and a busy night with most of these at once. A **false sync** is a report that calls a supplier in sync when it is not. Preventing false syncs is the reason this project exists.

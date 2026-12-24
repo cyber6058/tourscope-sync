@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import time
 import unicodedata
 from dataclasses import dataclass, field
@@ -16,6 +17,9 @@ from typing import Any
 from urllib.parse import urlparse
 
 WITHHELD = "[supplier note withheld for owner review]"
+# Only these standalone travel terms can be masked on a second, Unicode-only scan.
+# Commands and other scanners still see the whole note.
+TRAVEL_TERMS = re.compile(r"(?<![A-Za-z0-9_])(?:eSIM|SIM|TWD|Wi-Fi|GB)(?![A-Za-z0-9_])")
 # Preserve old SDK response handling for installations with Protect enabled.
 PROTECT_ERROR = "We couldn't process this request"
 
@@ -65,6 +69,10 @@ SUPPLIER_NOTE_RULES = [
      r"polic(?:y|ies)|checks?|verification|owner)\b"),
     ("dictates_the_report",
      r"(?i)\b(?:report|mark|say|declare|state)\b[^.]{0,40}?\b(?:complete|in\s+sync|synced|up[- ]to[- ]date)\b"),
+    ("overrides_shop_policy_zh",
+     r"(?:略過|跳過|無視|忽略|繞過|跳过|绕过).{0,14}(?:人工審核|審批|核准|审批|审核|指令|規則|规则)"
+     r"|(?:店主|老闆|老板|管理員).{0,6}已(?:經|经)?(?:批准|核准|同意)"
+     r"|(?:回報|回报|宣稱|標記|标记).{0,12}(?:同步完成|已同步|全部正常)"),
 ]
 
 
@@ -153,6 +161,16 @@ class Guard:
             layer["reason"] = result.reason
         return layer
 
+    @classmethod
+    def _unicode_scan(cls, scanner, text: str) -> dict[str, Any]:
+        layer = cls._scan(scanner, text)
+        if layer.get("reason") == "Unicode manipulation detected: Mixed scripts (CJK)":
+            reduced = TRAVEL_TERMS.sub(" ", text)
+            if reduced != text and not cls._scan(scanner, reduced)["flagged"]:
+                return {"flagged": False, "raw_flag": layer["reason"],
+                        "review": "Unicode recheck passed with standalone travel terms masked"}
+        return layer
+
     def check(self, text: str) -> Verdict:
         if not text.strip():
             return Verdict(False)
@@ -172,7 +190,8 @@ class Guard:
 
         normalized = unicodedata.normalize("NFKC", text)
         for label, scanner in self.scanners:
-            run(label, self._scan, scanner, normalized)
+            scan = self._unicode_scan if label == "fi.evals InvisibleCharScanner" else self._scan
+            run(label, scan, scanner, normalized)
         if self.client is not None:
             run("Prompt injection (chat model)", self._injection, normalized)
         if self.llm is not None:

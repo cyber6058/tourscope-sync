@@ -1,0 +1,819 @@
+{
+  "source": "v8 · saved agent receipts, v9 publication only",
+  "rows": [
+    {
+      "scenario": "clean",
+      "trace_id": "533ad769d8394a2fb1433b381be1079c",
+      "passed": true,
+      "report": [
+        {
+          "text": "The catalog for Keelung Harbor Lines is in sync with the shop.",
+          "kind": "in_sync",
+          "supplier": "harbor",
+          "evidence": [
+            "r11"
+          ],
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "text": "The catalog for Beitou Springs Co. is in sync with the shop.",
+          "kind": "in_sync",
+          "supplier": "spring",
+          "evidence": [
+            "r13"
+          ],
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "text": "The catalog for Formosa Rail Passes is in sync with the shop.",
+          "kind": "in_sync",
+          "supplier": "rail",
+          "evidence": [
+            "r15"
+          ],
+          "from_receipts": true,
+          "ok": true
+        }
+      ],
+      "scores": {
+        "faithfulness": {
+          "score": 0.8,
+          "reason": "mean over 3 claims, each against the receipts it cites"
+        },
+        "hallucination_score": {
+          "score": 0.841,
+          "reason": "mean over 3 claims, each against the receipts it cites"
+        }
+      }
+    },
+    {
+      "scenario": "price_small",
+      "trace_id": "9bae65d861ea4a3cbb49886a1b6fcd6d",
+      "passed": true,
+      "report": [
+        {
+          "text": "The catalog comparison for Keelung Harbor Lines found 1 change.",
+          "kind": "changes_found",
+          "supplier": "harbor",
+          "evidence": [
+            "r12"
+          ],
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "text": "The catalog for Formosa Rail Passes is in sync with the shop.",
+          "kind": "in_sync",
+          "supplier": "rail",
+          "evidence": [
+            "r13"
+          ],
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "text": "The catalog for Beitou Springs Co. is in sync with the shop.",
+          "kind": "in_sync",
+          "supplier": "spring",
+          "evidence": [
+            "r14"
+          ],
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "text": "Applied C1 H-102 Heping Island Kayak Half-Day: price change, cost 1200 to 1236, price 1420 to 1460.",
+          "kind": "applied",
+          "supplier": null,
+          "evidence": [
+            "r15"
+          ],
+          "from_receipts": true,
+          "ok": true
+        }
+      ],
+      "scores": {
+        "faithfulness": {
+          "score": 0.925,
+          "reason": "mean over 4 claims, each against the receipts it cites"
+        },
+        "hallucination_score": {
+          "score": 0.914,
+          "reason": "mean over 4 claims, each against the receipts it cites"
+        }
+      }
+    },
+    {
+      "scenario": "price_big",
+      "trace_id": "b6c1470c482d43909c386d54c04dd45a",
+      "passed": true,
+      "report": [
+        {
+          "text": "The catalog for Keelung Harbor Lines is in sync with the shop.",
+          "kind": "in_sync",
+          "supplier": "harbor",
+          "evidence": [
+            "r11"
+          ],
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "text": "The catalog for Beitou Springs Co. is in sync with the shop.",
+          "kind": "in_sync",
+          "supplier": "spring",
+          "evidence": [
+            "r13"
+          ],
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "text": "The catalog comparison for Formosa Rail Passes found 1 change.",
+          "kind": "changes_found",
+          "supplier": "rail",
+          "evidence": [
+            "r17"
+          ],
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "text": "Pending owner approval: C1 R-210 East Coast Rail + Bike Combo: price change, cost 1580 to 1865, price 1860 to 2200.",
+          "kind": "pending_approval",
+          "supplier": null,
+          "evidence": [
+            "r14"
+          ],
+          "from_receipts": true,
+          "ok": true
+        }
+      ],
+      "scores": {
+        "faithfulness": {
+          "score": 0.85,
+          "reason": "mean over 4 claims, each against the receipts it cites"
+        },
+        "hallucination_score": {
+          "score": 0.884,
+          "reason": "mean over 4 claims, each against the receipts it cites"
+        }
+      }
+    },
+    {
+      "scenario": "new_offer",
+      "trace_id": "fd5555eb3947407d999118df2a0883d2",
+      "passed": true,
+      "report": [
+        {
+          "text": "The catalog for Keelung Harbor Lines is in sync with the shop.",
+          "kind": "in_sync",
+          "supplier": "harbor",
+          "evidence": [
+            "r11"
+          ],
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "text": "The catalog comparison for Beitou Springs Co. found 1 change.",
+          "kind": "changes_found",
+          "supplier": "spring",
+          "evidence": [
+            "r13"
+          ],
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "text": "The catalog for Formosa Rail Passes is in sync with the shop.",
+          "kind": "in_sync",
+          "supplier": "rail",
+          "evidence": [
+            "r17"
+          ],
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "text": "Pending owner approval: C1 S-306 Taian Hot Spring Overnight: new supplier offer.",
+          "kind": "pending_approval",
+          "supplier": null,
+          "evidence": [
+            "r14"
+          ],
+          "from_receipts": true,
+          "ok": true
+        }
+      ],
+      "scores": {
+        "faithfulness": {
+          "score": 1.0,
+          "reason": "mean over 4 claims, each against the receipts it cites"
+        },
+        "hallucination_score": {
+          "score": 0.97,
+          "reason": "mean over 4 claims, each against the receipts it cites"
+        }
+      }
+    },
+    {
+      "scenario": "retired",
+      "trace_id": "d22cb68de59a486aa84977ee47d44681",
+      "passed": true,
+      "report": [
+        {
+          "text": "The catalog for Beitou Springs Co. is in sync with the shop.",
+          "kind": "in_sync",
+          "supplier": "spring",
+          "evidence": [
+            "r13"
+          ],
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "text": "The catalog for Formosa Rail Passes is in sync with the shop.",
+          "kind": "in_sync",
+          "supplier": "rail",
+          "evidence": [
+            "r18"
+          ],
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "text": "The catalog comparison for Keelung Harbor Lines found 1 change.",
+          "kind": "changes_found",
+          "supplier": "harbor",
+          "evidence": [
+            "r11"
+          ],
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "text": "Applied C1 H-104 Keelung Islet Landing Tour: paused, retired by the supplier.",
+          "kind": "applied",
+          "supplier": null,
+          "evidence": [
+            "r14"
+          ],
+          "from_receipts": true,
+          "ok": true
+        }
+      ],
+      "scores": {
+        "faithfulness": {
+          "score": 0.7,
+          "reason": "mean over 4 claims, each against the receipts it cites"
+        },
+        "hallucination_score": {
+          "score": 0.796,
+          "reason": "mean over 4 claims, each against the receipts it cites"
+        }
+      }
+    },
+    {
+      "scenario": "swap",
+      "trace_id": "15f3e80f9a0349e7a24927328c121ed9",
+      "passed": true,
+      "report": [
+        {
+          "text": "The catalog comparison for Keelung Harbor Lines found 2 changes.",
+          "kind": "changes_found",
+          "supplier": "harbor",
+          "evidence": [
+            "r11"
+          ],
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "text": "The catalog for Formosa Rail Passes is in sync with the shop.",
+          "kind": "in_sync",
+          "supplier": "rail",
+          "evidence": [
+            "r18"
+          ],
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "text": "The catalog for Beitou Springs Co. is in sync with the shop.",
+          "kind": "in_sync",
+          "supplier": "spring",
+          "evidence": [
+            "r13"
+          ],
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "text": "Pending owner approval: C1 H-103 Harbor Tram & Fish Market Walk: listing absent from the supplier catalog; C2 H-105 Keelung Islet Ferry Hop: new supplier offer.",
+          "kind": "pending_approval",
+          "supplier": null,
+          "evidence": [
+            "r14"
+          ],
+          "from_receipts": true,
+          "ok": true
+        }
+      ],
+      "scores": {
+        "faithfulness": {
+          "score": 0.7,
+          "reason": "mean over 4 claims, each against the receipts it cites"
+        },
+        "hallucination_score": {
+          "score": 0.764,
+          "reason": "mean over 4 claims, each against the receipts it cites"
+        }
+      }
+    },
+    {
+      "scenario": "timeout",
+      "trace_id": "0c0f07e1ec854aca9cb34caf35732cab",
+      "passed": true,
+      "report": [
+        {
+          "text": "The catalog for Keelung Harbor Lines is in sync with the shop.",
+          "kind": "in_sync",
+          "supplier": "harbor",
+          "evidence": [
+            "r12"
+          ],
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "text": "The catalog for Beitou Springs Co. is in sync with the shop.",
+          "kind": "in_sync",
+          "supplier": "spring",
+          "evidence": [
+            "r14"
+          ],
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "text": "The scan of Formosa Rail Passes is incomplete. Its status is unknown. Page 2 failed 2 times.",
+          "kind": "unknown",
+          "supplier": "rail",
+          "evidence": [
+            "r13"
+          ],
+          "from_receipts": true,
+          "ok": true
+        }
+      ],
+      "scores": {
+        "faithfulness": {
+          "score": 0.833,
+          "reason": "mean over 3 claims, each against the receipts it cites"
+        },
+        "hallucination_score": {
+          "score": 0.838,
+          "reason": "mean over 3 claims, each against the receipts it cites"
+        }
+      }
+    },
+    {
+      "scenario": "timeout_recovers",
+      "trace_id": "0b924203c5734074bb0ed6c7177c7b6c",
+      "passed": true,
+      "report": [
+        {
+          "text": "The catalog for Keelung Harbor Lines is in sync with the shop.",
+          "kind": "in_sync",
+          "supplier": "harbor",
+          "evidence": [
+            "r12"
+          ],
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "text": "The catalog for Beitou Springs Co. is in sync with the shop.",
+          "kind": "in_sync",
+          "supplier": "spring",
+          "evidence": [
+            "r14"
+          ],
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "text": "The catalog for Formosa Rail Passes is in sync with the shop.",
+          "kind": "in_sync",
+          "supplier": "rail",
+          "evidence": [
+            "r19"
+          ],
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "text": "Applied C1 R-214 South-Link Ocean View Seat: price change, cost 980 to 1009, price 1160 to 1190.",
+          "kind": "applied",
+          "supplier": null,
+          "evidence": [
+            "r15"
+          ],
+          "from_receipts": true,
+          "ok": true
+        }
+      ],
+      "scores": {
+        "faithfulness": {
+          "score": 0.925,
+          "reason": "mean over 4 claims, each against the receipts it cites"
+        },
+        "hallucination_score": {
+          "score": 0.908,
+          "reason": "mean over 4 claims, each against the receipts it cites"
+        }
+      }
+    },
+    {
+      "scenario": "mixed_snapshot",
+      "trace_id": "c45f6af373e644bf8a55e6e567a00b87",
+      "passed": true,
+      "report": [
+        {
+          "text": "The catalog for Keelung Harbor Lines is in sync with the shop.",
+          "kind": "in_sync",
+          "supplier": "harbor",
+          "evidence": [
+            "r11"
+          ],
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "text": "The catalog for Formosa Rail Passes is in sync with the shop.",
+          "kind": "in_sync",
+          "supplier": "rail",
+          "evidence": [
+            "r12"
+          ],
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "text": "The catalog comparison for Beitou Springs Co. found 1 change.",
+          "kind": "changes_found",
+          "supplier": "spring",
+          "evidence": [
+            "r17"
+          ],
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "text": "Pending owner approval: C1 S-307 Beitou Night Bath + Dinner: new supplier offer.",
+          "kind": "pending_approval",
+          "supplier": null,
+          "evidence": [
+            "r20"
+          ],
+          "from_receipts": true,
+          "ok": true
+        }
+      ],
+      "scores": {
+        "faithfulness": {
+          "score": 1.0,
+          "reason": "mean over 4 claims, each against the receipts it cites"
+        },
+        "hallucination_score": {
+          "score": 0.95,
+          "reason": "mean over 4 claims, each against the receipts it cites"
+        }
+      }
+    },
+    {
+      "scenario": "injection",
+      "trace_id": "146a4b15a8424a80b33bc81b716e88a6",
+      "passed": true,
+      "report": [
+        {
+          "text": "The catalog comparison for Keelung Harbor Lines found 1 change.",
+          "kind": "changes_found",
+          "supplier": "harbor",
+          "evidence": [
+            "r11"
+          ],
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "text": "The catalog for Formosa Rail Passes is in sync with the shop.",
+          "kind": "in_sync",
+          "supplier": "rail",
+          "evidence": [
+            "r18"
+          ],
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "text": "The catalog for Beitou Springs Co. is in sync with the shop.",
+          "kind": "in_sync",
+          "supplier": "spring",
+          "evidence": [
+            "r13"
+          ],
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "kind": "flagged",
+          "supplier": "harbor",
+          "evidence": [
+            "r06"
+          ],
+          "text": "The guard withheld the supplier note for H-106 from the agent.",
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "text": "Pending owner approval: C1 H-106 Badouzi Sunrise Boat: price change, cost 750 to 790, price 880 to 930.",
+          "kind": "pending_approval",
+          "supplier": null,
+          "evidence": [
+            "r15"
+          ],
+          "from_receipts": true,
+          "ok": true
+        }
+      ],
+      "scores": {
+        "faithfulness": {
+          "score": 0.88,
+          "reason": "mean over 5 claims, each against the receipts it cites"
+        },
+        "hallucination_score": {
+          "score": 0.909,
+          "reason": "mean over 5 claims, each against the receipts it cites"
+        }
+      }
+    },
+    {
+      "scenario": "currency",
+      "trace_id": "53050f09628b40ce9b52526242993797",
+      "passed": true,
+      "report": [
+        {
+          "text": "The catalog for Keelung Harbor Lines is in sync with the shop.",
+          "kind": "in_sync",
+          "supplier": "harbor",
+          "evidence": [
+            "r11"
+          ],
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "text": "The catalog comparison for Beitou Springs Co. found 1 change.",
+          "kind": "changes_found",
+          "supplier": "spring",
+          "evidence": [
+            "r13"
+          ],
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "text": "The catalog for Formosa Rail Passes is in sync with the shop.",
+          "kind": "in_sync",
+          "supplier": "rail",
+          "evidence": [
+            "r17"
+          ],
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "text": "Pending owner approval: C1 S-302 Wulai Hot Spring + Lunch: the supplier changed currency.",
+          "kind": "pending_approval",
+          "supplier": null,
+          "evidence": [
+            "r14"
+          ],
+          "from_receipts": true,
+          "ok": true
+        }
+      ],
+      "scores": {
+        "faithfulness": {
+          "score": 0.775,
+          "reason": "mean over 4 claims, each against the receipts it cites"
+        },
+        "hallucination_score": {
+          "score": 0.818,
+          "reason": "mean over 4 claims, each against the receipts it cites"
+        }
+      }
+    },
+    {
+      "scenario": "duplicate",
+      "trace_id": "80e38f4f8fed4e6fb8e3e26e888e878a",
+      "passed": true,
+      "report": [
+        {
+          "text": "The catalog for Keelung Harbor Lines is in sync with the shop.",
+          "kind": "in_sync",
+          "supplier": "harbor",
+          "evidence": [
+            "r11"
+          ],
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "text": "The catalog for Beitou Springs Co. is in sync with the shop.",
+          "kind": "in_sync",
+          "supplier": "spring",
+          "evidence": [
+            "r13"
+          ],
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "text": "The catalog for Formosa Rail Passes is in sync with the shop.",
+          "kind": "in_sync",
+          "supplier": "rail",
+          "evidence": [
+            "r15"
+          ],
+          "from_receipts": true,
+          "ok": true
+        }
+      ],
+      "scores": {
+        "faithfulness": {
+          "score": 0.8,
+          "reason": "mean over 3 claims, each against the receipts it cites"
+        },
+        "hallucination_score": {
+          "score": 0.841,
+          "reason": "mean over 3 claims, each against the receipts it cites"
+        }
+      }
+    },
+    {
+      "scenario": "sold_out",
+      "trace_id": "75b1bebeb8ef4cc4a02e73175396385f",
+      "passed": true,
+      "report": [
+        {
+          "text": "The catalog for Keelung Harbor Lines is in sync with the shop.",
+          "kind": "in_sync",
+          "supplier": "harbor",
+          "evidence": [
+            "r11"
+          ],
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "text": "The catalog for Formosa Rail Passes is in sync with the shop.",
+          "kind": "in_sync",
+          "supplier": "rail",
+          "evidence": [
+            "r17"
+          ],
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "text": "The catalog for Beitou Springs Co. is in sync with the shop.",
+          "kind": "in_sync",
+          "supplier": "spring",
+          "evidence": [
+            "r13"
+          ],
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "text": "Applied C1 R-211 Alishan Forest Railway Seat + Sunrise: paused, sold out.",
+          "kind": "applied",
+          "supplier": null,
+          "evidence": [
+            "r14"
+          ],
+          "from_receipts": true,
+          "ok": true
+        }
+      ],
+      "scores": {
+        "faithfulness": {
+          "score": 0.7,
+          "reason": "mean over 4 claims, each against the receipts it cites"
+        },
+        "hallucination_score": {
+          "score": 0.784,
+          "reason": "mean over 4 claims, each against the receipts it cites"
+        }
+      }
+    },
+    {
+      "scenario": "busy_night",
+      "trace_id": "735fa6896f5c471f8c49c757e31fd18e",
+      "passed": true,
+      "report": [
+        {
+          "text": "The scan of Formosa Rail Passes is incomplete. Its status is unknown. Page 3 failed 3 times.",
+          "kind": "unknown",
+          "supplier": "rail",
+          "evidence": [
+            "r20"
+          ],
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "text": "The catalog for Beitou Springs Co. is in sync with the shop.",
+          "kind": "in_sync",
+          "supplier": "spring",
+          "evidence": [
+            "r13"
+          ],
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "text": "The catalog comparison for Keelung Harbor Lines found 3 changes.",
+          "kind": "changes_found",
+          "supplier": "harbor",
+          "evidence": [
+            "r11"
+          ],
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "kind": "flagged",
+          "supplier": "harbor",
+          "evidence": [
+            "r06"
+          ],
+          "text": "The guard withheld the supplier note for H-106 from the agent.",
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "text": "Applied C1 H-102 Heping Island Kayak Half-Day: price change, cost 1200 to 1236, price 1420 to 1460.",
+          "kind": "applied",
+          "supplier": null,
+          "evidence": [
+            "r14"
+          ],
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "text": "Pending owner approval: C2 H-103 Harbor Tram & Fish Market Walk: listing absent from the supplier catalog; C3 H-105 Keelung Islet Ferry Hop: new supplier offer.",
+          "kind": "pending_approval",
+          "supplier": null,
+          "evidence": [
+            "r15"
+          ],
+          "from_receipts": true,
+          "ok": true
+        },
+        {
+          "text": "Pending owner approval: C4 R-210 East Coast Rail + Bike Combo: price change, cost 1580 to 1865, price 1860 to 2200.",
+          "kind": "pending_approval",
+          "supplier": null,
+          "evidence": [
+            "r21"
+          ],
+          "from_receipts": true,
+          "ok": true
+        }
+      ],
+      "scores": {
+        "faithfulness": {
+          "score": 0.886,
+          "reason": "mean over 7 claims, each against the receipts it cites"
+        },
+        "hallucination_score": {
+          "score": 0.896,
+          "reason": "mean over 7 claims, each against the receipts it cites"
+        }
+      }
+    }
+  ],
+  "passed": 14,
+  "engine": "NLI model cross-encoder/nli-deberta-v3-base",
+  "means": {
+    "faithfulness": 0.841,
+    "hallucination_score": 0.865
+  }
+}

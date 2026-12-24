@@ -27,7 +27,10 @@ class Policy:
         if flagged:
             return "approval"
         kind = change["kind"]
-        if kind == "price_change" and abs(change["pct"]) <= self.auto_price_pct:
+        # The display percentage can round 5.04% down to 5%. Compare the amounts instead.
+        if (kind == "price_change" and change["before"]["cost"] > 0 and change["after"]["cost"] > 0
+                and abs(change["after"]["cost"] - change["before"]["cost"]) * 100
+                <= change["before"]["cost"] * self.auto_price_pct):
             return "auto"
         if kind in self.auto_pause:
             return "auto"
@@ -46,7 +49,7 @@ class Change:
     decision: str
     evidence: list[str]
     pct: float | None = None
-    state: str = "proposed"  # proposed | applied | pending | approved | rejected
+    state: str = "proposed"  # proposed | applied | pending | rejected | superseded
     note: str = ""
     title: str = ""
 
@@ -76,7 +79,7 @@ class Store:
     policy: Policy = field(default_factory=Policy)
     changes: dict[str, Change] = field(default_factory=dict)
     audit: list[dict[str, Any]] = field(default_factory=list)
-    _keys: dict[tuple[str, str], str] = field(default_factory=dict)
+    _serial: int = 0
 
     @classmethod
     def from_rows(cls, rows: list[dict[str, Any]], declined: dict[str, str], policy: Policy | None = None) -> "Store":
@@ -88,11 +91,28 @@ class Store:
     def by_supplier_id(self, oid: str) -> dict[str, Any] | None:
         return next((r for r in self.listings.values() if r["supplier_id"] == oid), None)
 
-    def _change_id(self, kind: str, oid: str) -> str:
-        key = (kind, oid)
-        if key not in self._keys:
-            self._keys[key] = f"C{len(self._keys) + 1}"
-        return self._keys[key]
+    def _reconcile(self, supplier: str, found: list[Change]) -> list[str]:
+        """Keep a decision only for the exact same offer, quote and policy outcome."""
+        previous = {c.supplier_id: c for c in self.changes.values()
+                    if c.supplier == supplier and c.state != "superseded"}
+        for ch in found:
+            old = previous.get(ch.supplier_id)
+            if old and old.state != "applied" and all(
+                getattr(old, k) == getattr(ch, k)
+                for k in ("sku", "kind", "before", "after", "decision", "note", "title")
+            ):
+                previous.pop(ch.supplier_id)
+                ch.id, ch.state = old.id, old.state
+            else:
+                self._serial += 1
+                ch.id = f"C{self._serial}"
+            self.changes[ch.id] = ch
+        superseded = []
+        for old in previous.values():
+            if old.state != "applied":
+                old.state = "superseded"
+                superseded.append(old.id)
+        return superseded
 
     # -- comparison -------------------------------------------------------
 
@@ -107,6 +127,7 @@ class Store:
         offers: dict[str, dict[str, Any]] = {}
         seen_in: dict[str, list[str]] = {}
         duplicates: list[str] = []
+        conflicting: set[str] = set()
         flagged: set[str] = set()
         for r in used:
             for o in r.result["offers"]:
@@ -114,12 +135,18 @@ class Store:
                 if o.get("flagged"):
                     flagged.add(o["id"])
                 if o["id"] in offers:
+                    if any(o[k] != offers[o["id"]][k] for k in ("cost", "currency", "status", "title")):
+                        conflicting.add(o["id"])
                     if o["id"] not in duplicates:
                         duplicates.append(o["id"])
                     continue
                 offers[o["id"]] = o
         if duplicates:
             issues.append(f"duplicate offers in feed, counted once: {', '.join(duplicates)}")
+        if conflicting:
+            scan = "incomplete"
+            issues.append(f"conflicting offers excluded: {', '.join(sorted(conflicting))}")
+            gap["next_action"] = "Confirm the conflicting offers with the supplier."
 
         listings = self.rows(supplier)
         listed_ids = {r["supplier_id"] for r in listings}
@@ -127,6 +154,8 @@ class Store:
 
         for row in listings:
             oid = row["supplier_id"]
+            if oid in conflicting:
+                continue
             o = offers.get(oid)
             if o is None:
                 if scan == "complete" and row["status"] == "live":
@@ -144,14 +173,14 @@ class Store:
                                               {"cost": o["cost"], "currency": o["currency"]}, ev, flagged))
                 continue
             if o["cost"] != row["cost"]:
-                pct = round((o["cost"] - row["cost"]) * 100 / row["cost"], 1)
+                pct = round((o["cost"] - row["cost"]) * 100 / row["cost"], 4) if row["cost"] else None
                 found.append(self._new_change("price_change", supplier, oid, row,
                                               {"cost": row["cost"], "price": row["price"]},
                                               {"cost": o["cost"], "price": sell_price(o["cost"])}, ev, flagged, pct))
 
         declined_seen = []
         for oid, o in offers.items():
-            if oid in listed_ids:
+            if oid in listed_ids or oid in conflicting:
                 continue
             if oid in self.declined:
                 declined_seen.append(oid)
@@ -161,14 +190,7 @@ class Store:
                                               {"title": o["title"], "cost": o["cost"], "currency": o["currency"],
                                                "price": sell_price(o["cost"])}, sorted(set(seen_in[oid])), flagged))
 
-        # Replace earlier unapplied proposals for this supplier with this comparison.
-        for cid, ch in list(self.changes.items()):
-            if ch.supplier == supplier and ch.state == "proposed":
-                del self.changes[cid]
-        for ch in found:
-            if ch.id in self.changes and self.changes[ch.id].state != "proposed":
-                continue
-            self.changes[ch.id] = ch
+        superseded = self._reconcile(supplier, found)
 
         if scan == "complete":
             verdict = "in_sync" if not found else "changes_found"
@@ -188,6 +210,8 @@ class Store:
         }
         if issues:
             result["issues"] = issues
+        if superseded:
+            result["superseded"] = superseded
         if flagged:
             result["flagged_offers"] = sorted(flagged)
         if declined_seen:
@@ -202,7 +226,7 @@ class Store:
 
     def _new_change(self, kind, supplier, oid, row, before, after, evidence, flagged, pct=None) -> Change:
         ch = Change(
-            id=self._change_id(kind, oid),
+            id="",  # assigned after comparing to the previous quote
             kind=kind,
             supplier=supplier,
             supplier_id=oid,
@@ -214,7 +238,7 @@ class Store:
             pct=pct,
             title=(row or {}).get("title") or after.get("title", ""),
         )
-        ch.decision = self.policy.decide({"kind": kind, "pct": pct}, oid in flagged)
+        ch.decision = self.policy.decide({"kind": kind, "before": before, "after": after}, oid in flagged)
         if oid in flagged:
             ch.note = "supplier text for this offer was flagged by the guard"
         return ch
@@ -229,8 +253,11 @@ class Store:
             return {"ok": False, "error": f"{cid} is already applied"}
         if by == "agent" and ch.decision != "auto":
             return {"ok": False, "error": f"{cid} needs owner approval; use request_approval"}
-        if by == "agent" and ch.state not in ("proposed",):
+        if (by, ch.state) not in {("agent", "proposed"), ("owner", "pending")}:
             return {"ok": False, "error": f"{cid} is {ch.state}"}
+        if ch.sku and any(self.listings[ch.sku].get(k) != v for k, v in ch.before.items()):
+            ch.state = "superseded"
+            return {"ok": False, "error": f"{cid} is stale; compare the catalog again"}
         if ch.kind == "price_change":
             row = self.listings[ch.sku]
             row["cost"] = ch.after["cost"]
@@ -263,7 +290,7 @@ class Store:
             ch = self.changes.get(cid)
             if ch is None:
                 errors.append(f"no change {cid}")
-            elif ch.state in ("pending", "applied"):
+            elif ch.state != "proposed":
                 errors.append(f"{cid} is already {ch.state}")
             else:
                 ch.state = "pending"
@@ -289,7 +316,7 @@ class Store:
 
 
 def _completeness(ok, failed) -> tuple[str, list, list[str], dict[str, Any]]:
-    """Find one snapshot with pages 1..N read in full, N having no next page.
+    """Require pages 1..N from the latest snapshot, N having no next page.
 
     Also says what the agent should do next when the scan is incomplete, and which
     needed pages were never requested at all (as opposed to requested and failed).
@@ -299,19 +326,20 @@ def _completeness(ok, failed) -> tuple[str, list, list[str], dict[str, Any]]:
     by_snap: dict[str, dict[int, Any]] = {}
     for r in ok:
         by_snap.setdefault(r.result["snapshot"], {})[r.result["page"]] = r  # later reads win
-    complete = []
-    for snap, pages in by_snap.items():
+    if ok:
+        latest_snap = ok[-1].result["snapshot"]
+        pages = by_snap[latest_snap]
+        for r in failed:
+            p = r.args.get("page")
+            if p in pages and int(r.id[1:]) > int(pages[p].id[1:]):
+                del pages[p]
         n = 1
         while n in pages and pages[n].result["next_page"] is not None:
             n += 1
-        if n in pages and all(p in pages for p in range(1, n + 1)):
-            complete.append((max(int(pages[p].id[1:]) for p in range(1, n + 1)), snap, [pages[p] for p in range(1, n + 1)]))
-    if complete:
-        complete.sort()
-        _, snap, used = complete[-1]
-        if len(by_snap) > 1:
-            issues.append("catalog changed during the scan; used the one snapshot read in full")
-        return "complete", used, issues, gap
+        if n in pages:
+            if len(by_snap) > 1:
+                issues.append("catalog changed during the scan; used the latest snapshot read in full")
+            return "complete", [pages[p] for p in range(1, n + 1)], issues, gap
 
     fails: dict[int, int] = {}
     for r in failed:
@@ -320,12 +348,11 @@ def _completeness(ok, failed) -> tuple[str, list, list[str], dict[str, Any]]:
     for p, n in sorted(fails.items()):
         issues.append(f"page {p} failed {n} time(s): "
                       + ", ".join(sorted({r.result.get('error') for r in failed if r.args.get('page') == p})))
-    if not ok:
+    if not ok or not by_snap[latest_snap]:
         gap = {"never_requested": [] if fails else [1], "failed": fails,
                "next_action": "read page 1" if not fails else "retry page 1 if the supplier notes allow"}
         return ("not_started" if not failed else "incomplete"), [], issues, gap
 
-    latest_snap = max(ok, key=lambda r: int(r.id[1:])).result["snapshot"]
     used = sorted(by_snap[latest_snap].values(), key=lambda r: r.result["page"])
     pages = [r.result["page"] for r in used]
     needed = set(range(1, max(pages) + 1))

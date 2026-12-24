@@ -172,7 +172,9 @@ def receipt_text(r: dict[str, Any]) -> str:
         offers = "; ".join(f"{o['id']} {o['title']} costs {o['cost']} {o['currency']}, {o['status']}"
                            for o in res.get("offers", []))
         nxt = f"next page {res['next_page']}" if res.get("next_page") else "no next page"
-        return f"Read {rid}: {sup} page {res.get('page')} lists {offers}; {nxt}."
+        guard = " ".join(f"Guard record for {item['offer']} — {item['action']}."
+                         for item in res.get("guard", []))
+        return f"Read {rid}: {sup} page {res.get('page')} lists {offers}; {nxt}. {guard}".rstrip()
     if tool == "apply_change" and res.get("ok"):
         return f"Applied by the agent: {_change_text(res['applied'])}"
     if tool == "request_approval":

@@ -18,7 +18,7 @@ from .scenarios import SUPPLIERS, Scenario, base_storefront
 from .supplier import SupplierAPI, SupplierTimeout
 from .sync import Store
 from .tracing import Tracing, setup
-from .verify import (check_report, grounding_problems, latest_compare, publish_claims,
+from .verify import (check_report, grounding_problems, latest_compare, newer_reads, publish_claims,
                      status_from_receipts, trim_report, unresolved_changes)
 
 SHOP = "Lantern Lane Travel"
@@ -216,9 +216,14 @@ class Agent:
             res["policy"] = {"auto_price_pct": self.store.policy.auto_price_pct}
             return res
         if name == "apply_change":
-            return self.store.apply(str(a.get("change_id", "")), by="agent")
+            cid = str(a.get("change_id", ""))
+            if not self._current_quote(cid):
+                return {"ok": False, "error": "Read and compare the current quote before applying it."}
+            return self.store.apply(cid, by="agent")
         if name == "request_approval":
             ids = [str(x) for x in (a.get("change_ids") or [])]
+            if not all(self._current_quote(cid) for cid in ids):
+                return {"queued": [], "errors": ["Compare the current quotes before requesting approval."]}
             return self.store.request(ids, str(a.get("message", ""))[:600])
         if name == "remember":
             note = str(a.get("note", ""))
@@ -236,6 +241,14 @@ class Agent:
         if name == "finish":
             return self._finish(a.get("claims") or [])
         return {"error": f"unknown tool {name}"}
+
+    def _current_quote(self, cid: str) -> bool:
+        ch = self.store.changes.get(cid)
+        if not ch:
+            return False
+        last = latest_compare(self.ledger, ch.supplier)
+        return (last is not None and not newer_reads(self.ledger, ch.supplier, last)
+                and any(item["change_id"] == cid for item in last.result["changes"]))
 
     def _read_page(self, sup: str, page: Any) -> dict[str, Any]:
         try:
@@ -400,7 +413,7 @@ class Agent:
     def queue_leftovers(self) -> bool:
         """Approval policy, in code: every change that needs the owner reaches the owner."""
         left = [ch["change_id"] for ch in unresolved_changes(self.ledger, self.compared)
-                if ch.get("needs") == "owner approval"]
+                if ch.get("needs") == "owner approval" and self._current_quote(ch["change_id"])]
         if not left:
             return False
         msg = "Queued by the approval policy: the agent did not send these changes to the owner."

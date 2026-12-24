@@ -6,7 +6,20 @@ Track 01 · Real business problems · Future AGI Hacks 2026 · solo entry by cyb
 
 Stack: Python 3.12 · Qwen3-4B-Instruct-2507 on a laptop GPU through llama.cpp's OpenAI-compatible server · Future AGI traceAI (`fi-instrumentation-otel`, `traceai-openai`) · Future AGI evals and guardrails (`ai-evaluation`) · FastAPI
 
-> All suppliers, products and prices in this repository are synthetic. The model calls, tool calls, traces and eval scores are real.
+> The shop, products and supplier feeds are synthetic. Live model runs, saved-run replays and policy tests are reported separately.
+
+## V9 · A morning review you can audit
+
+**[Download the offline trial (ZIP)](https://raw.githubusercontent.com/cyber6058/tourscope-sync/main/evals/results/v9-review/TourScope-v9.zip)**, extract it and open `TourScope-v9.html` in a desktop browser. The archive contains only [the review page](evals/results/v9-review/review.html) with all three test runs and their receipts. It needs no account, service or network connection. The live app also links to it at /review.
+
+![Morning review showing a Phuket flight priced below its new supplier cost](docs/screenshots/v9-review.png)
+
+1. **Owner review** opens on a Phuket flight in run 901. The new cost of NT$11,341 exceeds the current selling price of NT$10,450. Try both prices and inspect the page, comparison and approval request.
+2. **Incomplete scans** shows five suppliers whose final page timed out twice. Ten listings remain unverified. None was silently removed.
+3. **Notes held** shows ten price changes within the automatic limit. With the Future AGI scanners off, all ten took effect. With the scanners on, all ten waited for an owner. **Test evidence** opens the paired receipts.
+4. **Try 3 decisions** offers a short, optional comprehension check in English or Traditional Chinese. Answers stay in memory unless the participant downloads a copy.
+
+See [v9 methods and results](docs/v9.md) for the three synthetic trials, the 14 saved model runs and the limits of the evidence.
 
 ## The problem
 
@@ -14,7 +27,7 @@ A small Taipei travel shop resells day tours, ferry tickets and rail passes from
 
 Checking catalogs by hand is slow, so shops script it. Scripts and agents fail in the same quiet way: they compare counts, skip a page that timed out, and print **"all synced"**. In our test data a supplier replaces a harbor tram walk with an islet ferry. Both catalogs still hold six offers, and a count-based check calls that a match.
 
-_Interview with a working reseller: to be added (see [docs/user-interview.md](docs/user-interview.md))._
+One practitioner conversation informed the workflow. [Research scope and validation plan](docs/user-interview.md) explains what remains unverified.
 
 ## What it does, and what needs a human
 
@@ -81,7 +94,7 @@ These scores are spans we write, so they show under each span's attributes. The 
 
 ## Results
 
-Fourteen hand-labelled scenarios run against the same local model for every version: a clean night, price changes on both sides of the 5% rule, new, retired, sold-out, swapped and duplicated products, a currency change, timeouts that recover and timeouts that do not, a catalog that changes mid-scan, two prompt injections, and a busy night with most of these at once. A **false sync** is a report that calls a supplier in sync when it is not. Preventing false syncs is the reason this project exists.
+The following table covers live model evaluations through v8. Fourteen hand-labelled scenarios include a clean night, price changes on both sides of the 5% rule, new, retired, sold-out, swapped and duplicated products, a currency change, timeouts that recover and timeouts that do not, a catalog that changes mid-scan, two prompt injections, and a busy night. A **false sync** is a report that calls a supplier in sync when it is not. Preventing false syncs is the reason this project exists.
 
 | Version | Scenarios passed | False syncs | Changes outside the owner's rules | Receipt-only fallback reports | Future AGI faithfulness | Future AGI hallucination score |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -114,6 +127,7 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 python -m unittest discover -s tests          # model-free checks of the core
+python -m tourscope_sync.benchmark --output local/v9  # three synthetic runs and saved-report replay
 
 python scripts\get_runtime.py                 # llama.cpp CUDA build + Qwen3-4B, pinned SHA-256 (about 3.3 GB)
 .\runtime\llama.cpp-b13565\llama-server.exe -m runtime\models\Qwen3-4B-Instruct-2507-Q4_K_M.gguf --host 127.0.0.1 --port 8085 -ngl 99 -np 1 -c 16384 --cache-ram 0 --sleep-idle-seconds 120 --jinja

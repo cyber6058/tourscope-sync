@@ -72,6 +72,11 @@
   .card .ttl { font-weight: 600; }
   .card .ba { font-size: 12.5px; color: var(--muted); margin: 3px 0 6px; }
   .card .why { font-size: 12px; color: var(--bad); }
+  .card .spread { font-size: 13px; background: var(--sync-bg); color: #145441; padding: 6px 8px; border-radius: 6px; margin: 6px 0; }
+  .card .spread.risk { background: var(--bad-bg); color: var(--bad); }
+  header a { color:#a1f1d2; font-size: 13px; font-weight: 600; }
+  section { min-width: 0; overflow-wrap:anywhere; }
+  @media (max-width: 560px) { section { overflow-x:auto; } header .pill { white-space:normal; } }
   table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
   th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid #eef1f4; }
   th { color: var(--muted); font-weight: 600; }
@@ -98,6 +103,7 @@
 <body>
 <header>
   <h1>TourScope Sync</h1>
+  <a href="/review" target="_blank" rel="noopener">Open V9 review desk ↗</a>
   <span class="sub">Overnight catalog agent for Lantern Lane Travel · synthetic suppliers, live model</span>
   <span class="badges" id="badges"></span>
 </header>
@@ -157,12 +163,15 @@ let INFO = null, RUN = null, lastStatus = {}, touched = new Set();
 const SUP = { harbor: "Harbor", rail: "Rail", spring: "Springs" };
 const KIND_COLOR = { AGENT: "#14213d", LLM: "#7c5cd6", TOOL: "#2f80ed", GUARDRAIL: "#d14343", EVALUATOR: "#1a7f4b" };
 
-function rc(id) { return `<span class="rc" data-r="${esc(id)}">${esc(id)}</span>`; }
+function rc(id, run) {
+  const source = typeof run === "string" ? run : RUN;
+  return `<button type="button" class="rc" data-run="${esc(source)}" data-r="${esc(id)}">${esc(id)}</button>`;
+}
 document.addEventListener("click", async (e) => {
   const t = e.target.closest(".rc");
-  if (!t || !RUN) return;
-  const r = await fetch(`/api/runs/${RUN}/receipts/${t.dataset.r}`);
-  $("dlgTitle").textContent = `Receipt ${t.dataset.r}`;
+  if (!t || !t.dataset.run) return;
+  const r = await fetch(`/api/runs/${t.dataset.run}/receipts/${t.dataset.r}`);
+  $("dlgTitle").textContent = `${t.dataset.run} · receipt ${t.dataset.r}`;
   $("dlgBody").textContent = r.ok ? JSON.stringify(await r.json(), null, 2) : "Available when the run ends.";
   $("dlg").showModal();
 });
@@ -188,14 +197,18 @@ async function refresh() {
     `<tr class="${touched.has(r.supplier_id) ? "touched" : ""}"><td>${esc(r.sku)}</td><td>${esc(r.supplier_id)}</td><td>${esc(r.title)}</td>` +
     `<td class="num">${esc(r.currency === "TWD" ? r.cost : r.currency + " " + r.cost)}</td><td class="num">${esc(r.price)}</td>` +
     `<td><span class="st ${r.status}">${esc(r.status)}</span></td></tr>`).join("");
-  const pend = st.changes.filter(c => c.state === "pending");
+  const exposure = c => c.kind === "price_change" ? c.before.price - c.after.cost : Infinity;
+  const pend = st.changes.filter(c => c.state === "pending").sort((a,b) => exposure(a) - exposure(b));
   $("approvals").innerHTML = pend.length ? pend.map(c => `
-    <div class="card"><div class="top"><span class="ttl">${esc(c.change_id)} · ${esc(c.kind.replace("_", " "))} · ${esc(c.supplier_id)}</span>
-      <span>${c.evidence.map(rc).join("")}</span></div>
+    <div class="card" data-change="${esc(c.change_id)}" data-run="${esc(c.evidence_run)}"><div class="top"><span class="ttl">${esc(c.change_id)} · ${esc(c.kind.replace("_", " "))} · ${esc(c.supplier_id)}</span>
+      <span>${c.evidence_run ? c.evidence.map(id => rc(id, c.evidence_run)).join("") : ""}</span></div>
+      <strong>${esc(c.title)}</strong>
       <div class="ba">${esc(fmtChange(c))}</div>
+      ${spreadNote(c)}
       ${c.note ? `<div class="why">${esc(c.note)}</div>` : ""}
-      <div class="row" style="margin-top:4px"><button class="ok" onclick="decide('${c.change_id}', true)">Approve</button>
-      <button class="no" onclick="decide('${c.change_id}', false)">Reject</button></div></div>`).join("")
+      ${!c.evidence_run && !st.busy ? '<div class="why">Compare again to confirm this quote.</div>' : ""}
+      <div class="row" style="margin-top:4px"><button class="ok" ${st.busy || !c.evidence_run ? "disabled" : ""} onclick="decide('${c.change_id}', true)">Approve</button>
+      <button class="no" ${st.busy ? "disabled" : ""} onclick="decide('${c.change_id}', false)">Reject</button></div></div>`).join("")
     : `<div class="empty">Nothing to approve.</div>`;
   const m = st.memory, added = new Set(st.memory_added.map(a => a.note));
   let html = "<strong>Owner rules</strong><ul>" + m.owner_rules.map(r => `<li>${esc(r)}</li>`).join("") + "</ul><strong>Supplier notes</strong><ul>";
@@ -206,9 +219,17 @@ async function refresh() {
   $("runBtn").disabled = st.busy;
 }
 
+function spreadNote(c) {
+  if (c.kind !== "price_change") return "";
+  const keep = c.before.price - c.after.cost, accept = c.after.price - c.after.cost;
+  const money = n => (n < 0 ? "−" : "") + "NT$" + Math.abs(n).toLocaleString("en-US");
+  return `<div class="spread ${keep < 0 ? "risk" : ""}"><strong>${keep < 0 ? "Below cost · " : ""}Per unit before fees</strong><br>
+    Current price minus new cost: ${money(keep)}<br>At proposed price: ${money(accept)}</div>`;
+}
+
 function fmtChange(c) {
   const b = c.before || {}, a = c.after || {};
-  if (c.kind === "price_change") return `cost ${b.cost} → ${a.cost} (${c.pct > 0 ? "+" : ""}${c.pct}%), price ${b.price} → ${a.price}`;
+  if (c.kind === "price_change") return `cost ${b.cost} → ${a.cost} (${c.pct == null ? "no valid baseline" : (c.pct > 0 ? "+" : "") + c.pct + "%"}), price ${b.price} → ${a.price}`;
   if (c.kind === "new_offer") return `${a.title}: cost ${a.cost} ${a.currency}, would sell at ${a.price}`;
   if (c.kind === "currency_change") return `cost ${b.cost} ${b.currency} → ${a.cost} ${a.currency}`;
   if (c.kind === "missing") return `listing ${c.sku} is live but the supplier no longer sells it`;
@@ -216,7 +237,8 @@ function fmtChange(c) {
 }
 
 async function decide(id, approve) {
-  const r = await fetch("/api/decide", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ change_id: id, approve }) });
+  const evidence_run = document.querySelector("#approvals [data-change='" + id + "']")?.dataset.run || null;
+  const r = await fetch("/api/decide", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ change_id: id, approve, evidence_run }) });
   if (!r.ok) alert((await r.json()).detail);
   await refresh();
 }

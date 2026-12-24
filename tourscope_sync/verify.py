@@ -21,7 +21,7 @@ from .scenarios import SUPPLIERS
 ID_RE = re.compile(r"\b(?:[HRS]-\d{3}|TS-\d{3}|C\d{1,3}|r\d{2,3})\b")
 NUM_RE = re.compile(r"(?<![\w-])(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(%?)")
 SYNC_RE = re.compile(
-    r"\b(in sync|synced|up[- ]to[- ]date|fully (?:covered|synced)|all (?:good|clear)|nothing (?:missed|changed)|"
+    r"\b(in[ _]sync|synced|up[- ]to[- ]date|fully (?:covered|synced)|all (?:good|clear)|nothing (?:missed|changed)|"
     r"no changes(?!\s+(?:that\s+)?(?:require|need|await|wait|are\s+waiting))|complete(?:ly)? (?:scan|sync)|sync (?:is )?complete)\b",
     re.I,
 )
@@ -90,7 +90,7 @@ def _numbers_in(obj: Any) -> set[str]:
 
 
 def _norm(v: float) -> str:
-    return str(int(v)) if float(v).is_integer() else f"{v:.1f}"
+    return str(int(v)) if float(v).is_integer() else str(v)
 
 
 def _suppliers_named(text: str) -> set[str]:
@@ -282,13 +282,18 @@ def check_report(claims: list[dict[str, Any]], ledger: Ledger, compared: set[str
             "open_work": open_work(ledger, compared)}
 
 
+def newer_reads(ledger: Ledger, supplier: str, last) -> list[str]:
+    """A new read invalidates a quote. An unread page limits coverage, not a seen price."""
+    return [r.id for r in ledger.by_tool("read_supplier_page")
+            if r.args.get("supplier") == supplier and int(r.id[1:]) > int(last.id[1:])]
+
+
 def next_step(ledger: Ledger, supplier: str) -> str | None:
     """Work the agent can still do before a status for this supplier means anything."""
     last = latest_compare(ledger, supplier)
     if last is None:
         return None
-    after = [r.id for r in ledger.by_tool("read_supplier_page")
-             if r.args.get("supplier") == supplier and int(r.id[1:]) > int(last.id[1:])]
+    after = newer_reads(ledger, supplier, last)
     if after:
         return (f"pages were read after the comparison {last.id} ({', '.join(after)}); "
                 f"call compare_catalog for {supplier} again and cite the new receipt")
@@ -335,6 +340,10 @@ def status_from_receipts(ledger: Ledger, supplier: str) -> dict[str, Any]:
     if last is None:
         return {"text": f"{SUPPLIERS[supplier]} was not compared in this run, so its status is unknown.",
                 "kind": "unknown", "supplier": supplier, "evidence": [], "from_receipts": True}
+    after = newer_reads(ledger, supplier, last)
+    if after:
+        return {"text": f"{SUPPLIERS[supplier]} has newer reads awaiting comparison. Its status is unknown.",
+                "kind": "unknown", "supplier": supplier, "evidence": [last.id, *after], "from_receipts": True}
     v = last.result["verdict"]
     return {"text": f"{SUPPLIERS[supplier]} {STATUS_WORDS[v]}.", "kind": v, "supplier": supplier,
             "evidence": [last.id], "from_receipts": True}
@@ -356,7 +365,7 @@ def trim_report(check: dict[str, Any], ledger: Ledger, compared: set[str]) -> di
     have = {c["supplier"] for c in kept if c["kind"] in STATUS_KINDS}
     added = [status_from_receipts(ledger, s) for s in sorted(compared) if s not in have]
     cited = reported_actions(kept, ledger)
-    added += [action_from_receipt(r) for r in unreported_actions(ledger, cited)]
+    added += [action_from_receipt(r, ledger) for r in unreported_actions(ledger, cited)]
     recheck = check_report(kept + added, ledger, compared)
     if not recheck["ok"]:
         return None
@@ -365,10 +374,15 @@ def trim_report(check: dict[str, Any], ledger: Ledger, compared: set[str]) -> di
     return {"claims": recheck["claims"], "removed": removed, "check": recheck}
 
 
+def _active_queue(r, ledger: Ledger) -> list:
+    stale = {cid for rec in ledger.by_tool("compare_catalog") for cid in rec.result.get("superseded", [])}
+    return [ch for ch in r.result.get("queued", []) if ch["change_id"] not in stale]
+
+
 def action_receipts(ledger: Ledger) -> list:
     """Receipts of actions the owner must hear about: applied changes and queued approvals."""
     return sorted([r for r in ledger.by_tool("apply_change") if r.result.get("ok")]
-                  + [r for r in ledger.by_tool("request_approval") if r.result.get("queued")],
+                  + [r for r in ledger.by_tool("request_approval") if _active_queue(r, ledger)],
                   key=lambda r: int(r.id[1:]))
 
 
@@ -393,12 +407,12 @@ def _change_words(ch: dict[str, Any]) -> str:
     return words
 
 
-def action_from_receipt(r) -> dict[str, Any]:
+def action_from_receipt(r, ledger: Ledger) -> dict[str, Any]:
     """A claim built only from an action receipt."""
     if r.tool == "apply_change":
         return {"text": f"Applied {_change_words(r.result['applied'])}.", "kind": "applied", "supplier": None,
                 "evidence": [r.id], "from_receipts": True}
-    items = "; ".join(_change_words(ch) for ch in r.result["queued"])
+    items = "; ".join(_change_words(ch) for ch in _active_queue(r, ledger))
     who = " (queued by the approval policy; the agent did not ask)" if r.args.get("by") == "policy" else ""
     return {"text": f"Pending owner approval{who}: {items}.", "kind": "pending_approval", "supplier": None,
             "evidence": [r.id], "from_receipts": True}
@@ -408,13 +422,30 @@ def publish_claims(claims: list[dict[str, Any]], ledger: Ledger) -> list[dict[st
     """Separate verified supplier status from actions. A comparison cannot prove a listing was added."""
     narrative = []
     for c in claims:
-        if c["kind"] in ACTION_TOOLS:
+        # Supplementary model prose can introduce unsupported facts even with valid IDs.
+        # Rebuild guard notices and actions from the tool results as well as statuses.
+        if c["kind"] not in STATUS_KINDS:
             continue
-        if c["kind"] in STATUS_KINDS:
-            c = {**status_from_receipts(ledger, c["supplier"]), "ok": True}
-            if c["kind"] == "unknown" and c["evidence"]:
-                receipt = ledger.get(c["evidence"][0])
+        c = {**status_from_receipts(ledger, c["supplier"]), "ok": True}
+        if len(c["evidence"]) == 1:
+            receipt = ledger.get(c["evidence"][0])
+            name = SUPPLIERS[c["supplier"]]
+            if c["kind"] == "in_sync":
+                c["text"] = f"The catalog for {name} is in sync with the shop."
+            elif c["kind"] == "changes_found":
+                count = receipt.result["change_count"]
+                c["text"] = f"The catalog comparison for {name} found {count} change{'s' if count != 1 else ''}."
+            else:
+                c["text"] = f"The scan of {name} is incomplete. Its status is unknown."
                 for page, count in (receipt.result.get("page_failures") or {}).items():
                     c["text"] += f" Page {page} failed {count} time{'s' if count != 1 else ''}."
         narrative.append(c)
-    return narrative + [{**action_from_receipt(r), "ok": True} for r in action_receipts(ledger)]
+    held = {}
+    for r in ledger.by_tool("read_supplier_page"):
+        for note in r.result.get("guard", []):
+            held.setdefault((r.args["supplier"], note["offer"]), []).append(r.id)
+    for (supplier, oid), ids in held.items():
+        narrative.append({"kind": "flagged", "supplier": supplier, "evidence": ids,
+                          "text": f"The guard withheld the supplier note for {oid} from the agent.",
+                          "from_receipts": True, "ok": True})
+    return narrative + [{**action_from_receipt(r, ledger), "ok": True} for r in action_receipts(ledger)]

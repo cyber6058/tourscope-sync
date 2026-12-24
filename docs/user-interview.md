@@ -1,19 +1,18 @@
-# Interview with a working tour reseller
+# How the workflow was chosen
 
-Status: **not yet conducted.** The answers below will be filled in after the interview, quoted anonymously with the reseller's permission.
+The builder discussed the workflow with one travel sales practitioner. This is the builder's recollection of a discovery conversation. The practitioner has yet to confirm a summary or grant permission for public attribution. No identifiable details, quotations, company metrics or customer data are included here.
 
-## Questions
+## From the conversation to a testable question
 
-1. Which suppliers do you resell, about how many products, and how do you hear that a supplier's catalog or prices changed?
-2. How many hours a week go into checking supplier catalogs against your own listings, and who does it?
-3. Has a missed change cost you money or a complaint? For example, a retired tour still on sale, an old price or a new product you listed late.
-4. Which changes would you let a tool apply on its own, and which must you approve yourself?
-5. Which mistake would be worst for you? What would a tool have to show before you trusted its report?
+Can a seller see which products deserve attention before the final human check? In the [v9 review desk](../evals/results/v9-review/review.html), the highest shortfall appears first. A seller can compare two prices, inspect a supplier page and leave a questionable change pending. A separate queue shows what could not be verified.
 
-## Answers
+The simulated size, incident mix, 5% threshold and 18% markup are design choices. The results measure the behavior of software under those assumptions. There is no claim of a customer deployment, corporate endorsement, reduction in complaints or measured staff time saved.
 
-_To be added._
+## How to run a small usability check
 
-## What changed in the agent because of it
+1. Invite a practitioner who handles the work to correct the workflow description. Clarify which steps they do personally, which figures are estimates, which cover a team and who makes the final decision. Record permission for each use separately.
+2. Open the saved HTML and select **Try 3 decisions**. Ask them to work without prompts in English or Traditional Chinese. The questions cover the selling price, a missing page and a note that tries to influence the shop.
+3. Ask which decision still feels unsafe and what evidence would change their mind. With their permission, record the task, first attempt, any help given and design change made afterward.
+4. The participant can close the trial to clear it or download their answers and response times. There is no upload. The exported file can be edited and cannot establish identity, expertise or business impact.
 
-_To be added._
+To measure time saved later, compare the same person's review of two matched batches with and without the tool. Alternate the order, count wrong decisions as well as minutes, and report the number of participants and tasks. No such study has been conducted.

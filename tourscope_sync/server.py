@@ -11,6 +11,7 @@ import json
 import queue
 import threading
 import time
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +25,7 @@ from .memory import Memory
 from .scenarios import SCENARIOS, SUPPLIERS, base_storefront, get_scenario
 from .sync import Store
 from .tracing import setup, trace_target
+from .verify import latest_compare, newer_reads
 
 WEB = Path(__file__).parent / "web"
 app = FastAPI(title="TourScope Sync")
@@ -42,6 +44,21 @@ class Shop:
         self.results: dict[str, RunResult] = {}
         self.busy = False
 
+    def evidence_run(self, change) -> str | None:
+        """Receipt IDs restart at r01 on every run. Bind the link to the right ledger."""
+        for rid in reversed(self.results):
+            ledger = self.results[rid].ledger
+            last = latest_compare(ledger, change.supplier)
+            if last:
+                if not newer_reads(ledger, change.supplier, last) and any(
+                    c["change_id"] == change.id for c in last.result["changes"]
+                ):
+                    return rid
+                return None
+            if any(r.args.get("supplier") == change.supplier for r in ledger.by_tool("read_supplier_page")):
+                return None
+        return None
+
 
 SHOP = Shop()
 LOCK = threading.Lock()
@@ -55,11 +72,17 @@ class RunIn(BaseModel):
 class DecideIn(BaseModel):
     change_id: str
     approve: bool
+    evidence_run: str | None = None
 
 
 @app.get("/")
 def index() -> FileResponse:
     return FileResponse(WEB / "index.html")
+
+
+@app.get("/review")
+def review() -> FileResponse:
+    return FileResponse(WEB.parent.parent / "evals" / "results" / "v9-review" / "review.html")
 
 
 @app.get("/api/info")
@@ -79,8 +102,9 @@ def state() -> dict[str, Any]:
     st = SHOP.store
     return {
         "listings": st.rows(),
-        "changes": [{**c.public(), "supplier": c.supplier, "decision": c.decision, "evidence": c.evidence}
-                    for c in st.changes.values()],
+        "changes": [{**c.public(), "supplier": c.supplier, "decision": c.decision, "evidence": c.evidence,
+                     "evidence_run": SHOP.evidence_run(c) if c.state == "pending" and not SHOP.busy else None}
+                    for c in list(st.changes.values())],
         "audit": st.audit,
         "memory": SHOP.memory.data,
         "memory_added": SHOP.memory.added,
@@ -90,9 +114,10 @@ def state() -> dict[str, Any]:
 
 @app.post("/api/reset")
 def reset() -> dict[str, Any]:
-    if SHOP.busy:
-        raise HTTPException(409, "a run is in progress")
-    SHOP.reset()
+    with LOCK:
+        if SHOP.busy:
+            raise HTTPException(409, "a run is in progress")
+        SHOP.reset()
     return {"ok": True}
 
 
@@ -105,7 +130,7 @@ def run(body: RunIn) -> dict[str, Any]:
             raise HTTPException(409, "a run is in progress")
         SHOP.busy = True
     q: queue.Queue = queue.Queue()
-    rid = f"run{len(SHOP.runs) + 1}"
+    rid = f"run-{uuid.uuid4().hex[:12]}"
     SHOP.runs[rid] = {"queue": q, "events": [], "done": False}
 
     def on_event(e: dict[str, Any]) -> None:
@@ -114,7 +139,7 @@ def run(body: RunIn) -> dict[str, Any]:
 
     def work() -> None:
         try:
-            # Pending approvals from earlier runs stay pending; proposals are re-derived.
+            # The store invalidates approvals if a quote changes on comparison.
             agent = Agent(get_scenario(body.scenario), memory=SHOP.memory, store=SHOP.store,
                           tracing=setup(), on_event=on_event)
             res = agent.run(body.request[:400])
@@ -126,7 +151,8 @@ def run(body: RunIn) -> dict[str, Any]:
             q.put({"type": "error", "message": f"{type(e).__name__}: {e}"})
         finally:
             SHOP.runs[rid]["done"] = True
-            SHOP.busy = False
+            with LOCK:
+                SHOP.busy = False
             q.put(None)
 
     threading.Thread(target=work, daemon=True).start()
@@ -174,9 +200,14 @@ def guard(rid: str) -> list[dict[str, Any]]:
 
 @app.post("/api/decide")
 def decide(body: DecideIn) -> dict[str, Any]:
-    if SHOP.busy:
-        raise HTTPException(409, "a run is in progress")
-    out = SHOP.store.owner_decide(body.change_id, body.approve)
+    with LOCK:
+        if SHOP.busy:
+            raise HTTPException(409, "a run is in progress")
+        change = SHOP.store.changes.get(body.change_id)
+        active = SHOP.evidence_run(change) if change else None
+        if (body.approve and not active) or body.evidence_run != active:
+            raise HTTPException(409, "Quote is stale or unverified. Run a fresh comparison.")
+        out = SHOP.store.owner_decide(body.change_id, body.approve)
     if not out.get("ok"):
         raise HTTPException(400, out.get("error"))
     return out

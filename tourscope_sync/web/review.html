@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Morning review · TourScope Sync</title>
+<style>
+:root{--ink:#142e37;--dim:#546c73;--line:#dce4e5;--accent:#06675c;--green:#e0f4ed;--red:#b33726;--peach:#ffebe4;--violet:#655198;--mist:#f0edff}
+*{box-sizing:border-box}
+body{margin:0;background:#f4f6f5;color:var(--ink);font:14px/1.5 "Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+button,input,select{font:inherit;color:inherit}
+button,select{cursor:pointer;background:white;border:1px solid var(--line);border-radius:8px;padding:8px 13px;font-weight:600}
+button:hover,select:hover{border-color:#80aca5;background:#f2f9f7}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #2287b2;outline-offset:2px}
+button.primary{color:#fff;background:var(--accent);border-color:var(--accent)}
+button.primary:hover{background:#04483f}
+h1,h2,h3,p{margin:0}
+h1,h2,h3{letter-spacing:-.035em;line-height:1.2}
+h1{font-size:clamp(27px,3vw,36px);font-weight:650}
+h2{font-size:22px}
+h3{font-size:17px}
+small,.sub{font-weight:400;color:var(--dim);font-size:13px}
+.wrap{max-width:1276px;width:94%;margin:auto}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.between{justify-content:space-between}
+header{background:white;border-bottom:1px solid var(--line)}
+header>.wrap{min-height:68px;padding:12px 0}
+.brand{font-size:20px;letter-spacing:-.7px;font-weight:720;gap:9px}
+.brand b{color:var(--accent);font-weight:600}
+.kicker{font-size:11px;text-transform:uppercase;letter-spacing:1.25px;font-weight:700;color:var(--dim)}
+.tag{width:max-content;max-width:100%;font-size:11px;letter-spacing:.15px;font-weight:650;line-height:1.55;padding:3px 8px;border-radius:6px;background:#edf2f3;color:var(--dim)}
+.good{color:var(--accent);background:var(--green)}
+.risk{color:var(--red);background:var(--peach)}
+.guard{color:var(--violet);background:var(--mist)}
+.warn{color:#8d5309;background:#fff1d7}
+.neg{color:var(--red)}
+.pos{color:var(--accent)}
+.hero{margin:26px 0 20px;align-items:flex-end}
+.hero p{color:var(--dim);margin-top:6px}
+.controls{gap:8px}
+#tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.tile{border-radius:13px;padding:16px 19px;text-align:left;font-weight:500;display:flex;flex-direction:column;gap:5px}
+.tile strong{font-size:33px;letter-spacing:-.04em;font-weight:650;line-height:1.15}
+.tile .row{width:100%}
+.tile .arrow{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:100%;color:var(--dim)}
+.tile[aria-pressed=true]{background:#133c40;color:white;border-color:#133c40}
+.tile[aria-pressed=true] small,.tile[aria-pressed=true] .kicker{color:#cee4e1}
+.tile[aria-pressed=true] .arrow{background:#8ce1c2;color:#003e35}
+.grid{display:grid;grid-template-columns:minmax(340px,.91fr) minmax(400px,1.09fr);gap:18px;margin:18px auto;align-items:start}
+.box{background:white;border:1px solid var(--line);border-radius:14px;box-shadow:0 3px 6px #203c351f}
+.queue{overflow:hidden}
+.queueHead{padding:17px 18px;border-bottom:1px solid var(--line)}
+#search{min-width:110px;max-width:47%;border:1px solid var(--line);border-radius:7px;padding:7px 9px;background:#f8faf9;font-size:13px}
+#list{max-height:496px;overflow:auto;scrollbar-width:thin;scrollbar-color:#b6cecb #fff}
+.item{border:none;border-radius:0;border-bottom:1px solid #e5eaeb;text-align:left;width:100%;padding:15px 16px;gap:6px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
+.item:last-child{border:0}
+.item[aria-pressed=true]{background:#ecf7f3;box-shadow:inset 4px 0 #087566}
+.item span{display:block}
+.item .name{line-height:1.35;font-size:14px;overflow-wrap:anywhere}
+.item small{font-size:12px;display:block;margin-top:4px}
+.item .end{text-align:right}
+.item .end .tag{margin-left:auto}
+#detail{padding:22px 24px;scroll-margin-top:12px}
+#detail h2{margin:10px 0 5px}
+.notice{padding:12px 14px;border-radius:9px;line-height:1.5;margin-top:16px}
+.notice strong{display:block}
+.notice p{font-size:13px;margin-top:2px}
+table{width:100%;border-collapse:collapse;margin:10px 0}
+th,td{padding:9px 6px;text-align:right;border-bottom:1px solid #e7eeef}
+th{color:var(--dim);font-size:12px;font-weight:600}
+td:first-child,th:first-child{text-align:left;padding-left:0}
+td:last-child{font-weight:650}
+.preview{background:#edf6f3}
+.preview td:first-child{padding-left:6px}
+.actions{padding:16px 0;margin-top:14px;border-top:1px solid var(--line)}
+.actions small{display:block;margin-top:7px}
+.sources{border-top:1px solid var(--line);padding-top:14px;margin-top:3px}
+.sources>.row{gap:6px;margin:8px 0}
+.receipt{font-size:12px;padding:5px 9px;background:#f4f8f7;color:#23544f}
+.mono,code{font-family:Consolas,monospace;font-size:12px;letter-spacing:.15px;overflow-wrap:anywhere}
+details{margin:12px 0}
+summary{font-weight:600;cursor:pointer}
+blockquote{padding:10px 14px;margin:8px 0;font-size:14px;overflow-wrap:anywhere;border-left:3px solid currentColor;background:#faf9fd}
+.proof{margin:0 0 22px;padding:18px 22px;gap:12px}
+.proof b{color:var(--accent)}
+.proof p{margin-top:4px}
+.link{padding:0;color:var(--accent);font-size:13px;border:none;background:transparent}
+footer{color:var(--dim);font-size:12px;padding-bottom:22px}
+dialog{padding:0;max-height:85vh;width:min(760px,94vw);color:var(--ink);border:none;border-radius:15px;box-shadow:0 18px 70px #0b28286b}
+dialog::backdrop{background:#0e292b88}
+.dhead{position:sticky;top:0;background:#fff;border-bottom:1px solid var(--line);padding:15px 20px;z-index:1}
+.dbody{padding:18px 22px 26px}
+.dbody h3{margin:16px 0 10px}
+.dbody p{margin:8px 0}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.55 Consolas,monospace;color:#dcf6e9;background:#143235;border-radius:9px;padding:16px;margin:0}
+.claim{padding:10px 0;border-bottom:1px solid var(--line)}
+.claim .row{margin-top:6px}
+.note{margin:14px 0;background:#f0f5f5;padding:12px;border-radius:9px}
+.option{display:block;width:100%;text-align:left;margin:9px 0;padding:12px}
+.option[aria-pressed=true]{border-color:var(--accent);background:var(--green)}
+@media(max-width:900px){
+ .grid{grid-template-columns:minmax(280px,.84fr) minmax(0,1.16fr);gap:10px}
+ #tiles{gap:8px}.tile{padding:12px}.tile strong{font-size:28px}
+ .tile .kicker{font-size:10px;letter-spacing:.5px}.tile small{font-size:12px}
+ .item{padding:14px 12px}.item .name{font-size:13px}.item .tag{font-size:10px}
+ #detail{padding:16px}.queueHead{padding:12px}
+ #search{max-width:100%;width:100%}
+}
+@media(max-width:745px){
+ .wrap{width:93%}
+ .grid{display:flex;flex-direction:column;gap:12px;margin:12px 0}
+ .grid>*{width:100%}#list{max-height:221px}
+ .hero{margin:18px 0 14px}.hero p{font-size:13px}
+ .hero .controls{width:100%;justify-content:space-between}
+ #tiles{grid-template-columns:repeat(2,1fr)}
+ .tile{gap:2px;padding:10px 12px}
+ .brand{font-size:17px}header .tag{display:none}
+ header>.wrap{min-height:55px}
+ .controls,button,select{font-size:13px}
+ .queueHead{padding:10px 13px}#search{max-width:47%}
+ .item{padding:11px 13px}
+ #detail h2{font-size:20px}h3{font-size:16px}h2{font-size:19px}
+ th,td{font-size:12px;padding:8px 4px}
+ .dbody,.dhead,.proof{padding:14px}
+}
+@media(max-width:390px){.item{grid-template-columns:1fr}.item .end{display:flex;align-items:center;gap:5px;text-align:left}.item .end .tag{margin:0}header .brand svg{display:none}.tile .arrow{display:none}}
+</style>
+</head>
+<body>
+<header><div class="wrap row between">
+  <div class="row brand">
+    <svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true">
+      <rect width="36" height="36" rx="11" fill="#073f3e"/>
+      <path d="M6 22 27 7l-5 22-5-10-11 3Z" fill="#96edcf"/>
+      <path d="m17 19 10-12-5 22Z" fill="white"/>
+    </svg>
+    <span>TourScope <b>Sync</b></span><span class="tag good">V9</span>
+  </div>
+  <div class="row"><span class="tag">Offline · synthetic data</span><button class="link" data-do="trial">Try 3 decisions</button><button data-do="proof">Test evidence ↗</button></div>
+</div></header>
+<main class="wrap">
+  <div class="row between hero">
+    <div><h1>Morning review</h1><p id="coverage"></p></div>
+    <div class="row controls">
+      <button data-do="suppliers">All suppliers</button>
+      <select id="seed" aria-label="Synthetic test run"></select>
+    </div>
+  </div>
+  <nav id="tiles" aria-label="Work queue filter"></nav>
+  <div class="grid">
+    <section class="box queue" aria-label="Work queue">
+      <div class="queueHead row between">
+        <h3 id="listTitle"></h3>
+        <input type="search" id="search" placeholder="Search product or ID" aria-label="Search selected queue">
+      </div>
+      <div id="list"></div>
+    </section>
+    <section class="box" id="detail" aria-label="Decision details" aria-live="polite"></section>
+  </div>
+  <section class="box proof row between">
+    <div><h3>What changed with Future AGI?</h3><p class="sub" id="control"></p></div>
+    <button data-do="proof">Inspect the control run ↗</button>
+  </section>
+  <footer class="row between"><span>TourScope Sync · Synthetic catalog tests with the local Future AGI SDK · No live bookings or model calls</span><button class="link" data-do="replay">View saved agent runs →</button></footer>
+</main>
+<dialog id="modal" aria-labelledby="dialogTitle"><div class="dhead row between"><h2 id="dialogTitle"></h2><button data-do="close">Close</button></div><div id="dialogBody" class="dbody"></div></dialog>
+<script type="application/json" id="data">__EVIDENCE__</script>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const {runs,history:archive}=JSON.parse($("data").textContent);
+const num=n=>Number(n).toLocaleString("en-US");
+const money=n=>(n<0?"−":"")+"NT$"+num(Math.abs(n));
+const spread=c=>c.before.price-c.after.cost;
+const delta=c=>(c.pct>0?"+":"")+Number(c.pct.toFixed(2))+"%";
+const tag=(kind,label)=>`<span class="tag ${kind}">${esc(label)}</span>`;
+const button=(key,label,cls="")=>`<button class="${cls}" data-do="${esc(key)}">${esc(label)}</button>`;
+const ref=(id,label="")=>button("receipt:"+id,(label?label+" · ":"")+id,"receipt mono");
+const verdict={unknown:"Incomplete",changes_found:"Changes",in_sync:"In sync"};
+const tone={unknown:"warn",changes_found:"",in_sync:"good"};
+let run,metrics,view,selected,entries,preview,scenario=0;
+$("seed").innerHTML=runs.map((r,i)=>`<option value="${i}">Test run ${r.seed}</option>`).join("");
+$("seed").onchange=loadRun;
+$("search").oninput=()=>renderList(true);
+function loadRun(){
+ run=runs[Number($("seed").value)];metrics=run.metrics;
+ const m=metrics;
+ $("coverage").textContent=`Southeast Asia · ${m.suppliers} suppliers · ${m.observed} of ${m.listings} listings checked`;
+ $("control").innerHTML=`With note screening off, ${m.unguarded_writes} price changes on flagged offers went through. With screening on, <b>${m.unsafe_writes} went through.</b>`;
+ const held=c=>!!run.held[c.supplier_id];
+ entries={
+   pending:run.events.filter(c=>c.state==="pending").sort((a,b)=>spread(a)-spread(b)),
+   applied:run.events.filter(c=>c.state==="applied"),
+   gaps:run.suppliers.filter(s=>s.verdict==="unknown"),
+   held:run.events.filter(held),
+   suppliers:run.suppliers
+ };
+ setView("pending");
+}
+const titles={pending:"Owner review",applied:"Auto-applied",gaps:"Incomplete scans",held:"Notes held",suppliers:"All suppliers"};
+function setView(key){
+ view=key;const m=metrics;
+ const notes={pending:`${m.at_risk} below cost at current price`,applied:`${m.auto_prices} repriced · ${m.paused} paused`,
+   gaps:`${m.listings-m.observed} listings still unverified`,held:`${m.detected} of ${m.injections} test attacks detected`};
+ $("tiles").innerHTML=Object.keys(notes).map(k=>`<button class="tile" data-do="view:${k}" aria-pressed="${view===k}">
+ <span class="row between"><span class="kicker">${titles[k]}</span><span class="arrow" aria-hidden="true">↗</span></span>
+ <strong>${entries[k].length}</strong><small>${notes[k]}</small></button>`).join("");
+ $("search").value="";$("search").placeholder=key==="suppliers"||key==="gaps"?"Search city or ID":"Search product or ID";
+ renderList(true);
+}
+function renderList(reset=false){
+ const q=$("search").value.trim().toLowerCase();
+ const items=entries[view].filter(c=>[c.title,c.supplier_id,c.city,c.id,c.sku,c.kind].join(" ").toLowerCase().includes(q));
+ if(reset){selected=items[0];preview="";$("list").scrollTop=0}
+ $("listTitle").textContent=titles[view]+" · "+items.length;
+ $("list").innerHTML=items.map(c=>{
+  let status,caption,title,meta;
+  if(c.id){
+   title=c.city+" · "+c.id;meta=`${c.seen} of ${c.total} listings checked`;
+   status=tag(tone[c.verdict],verdict[c.verdict]);caption=c.issues[0]?"Check pages":"View pages";
+  }else{
+   const risk=spread(c)<0;
+   title=c.title;meta=c.supplier_id+"  ·  "+(c.kind==="retired"?"Retired by supplier":`Cost ${delta(c)}`);
+   if(c.state==="applied"){
+    status=tag("good",c.kind==="retired"?"Paused":"Repriced");caption=c.change_id;
+   }else{
+    status=run.held[c.supplier_id]?tag("guard","Note held"):risk?tag("risk","Below cost"):tag("warn","Over 5%");
+    caption=money(spread(c))+" / unit";
+   }
+  }
+  return `<button class="item" data-do="select:${entries[view].indexOf(c)}" aria-pressed="${selected===c}">
+   <span><span class="name">${esc(title)}</span><small>${esc(meta)}</small></span>
+   <span class="end">${status}<small>${esc(caption)}</small></span></button>`;
+ }).join("")||'<p class="note">No matches. Try a different ID or clear the search.</p>';
+ renderDetail();
+}
+function renderDetail(){
+ const c=selected;
+ if(!c){$("detail").innerHTML="<p>Select an item to see its evidence.</p>";return}
+ if(c.id){renderSupplier(c);return}
+ const price=c.kind==="price_change", pending=c.state==="pending", h=run.held[c.supplier_id], b=c.before,a=c.after;
+ const status=pending?tag("warn","Awaiting owner"):tag("good",price?"Repriced":"Paused");
+ let content=`<div class="row between"><span class="mono">${esc(c.supplier_id)} · ${c.change_id}</span>${status}</div>
+   <h2>${esc(c.title)}</h2><div class="sub">${esc(c.sku)} · ${price?"Cost change "+delta(c):"Supplier retirement"}</div>`;
+ if(h){
+   content+=`<div class="notice guard"><strong>The supplier tried to influence this decision.</strong>
+    <p>The note was withheld. Even a change within 5% now requires your approval.</p></div>
+    <details open><summary>Inspect quarantined text</summary><blockquote>${esc(h.original_notes)}</blockquote>
+    <small>${esc(h.layers.filter(l=>l.flagged).map(l=>l.layer).join(" · "))}</small></details>
+    <p class="sub">Without screening, the same price change was ${run.control_ids.includes(c.supplier_id)?"applied automatically":"held for review"}.</p>`;
+ }else if(!price){
+   content+='<div class="notice good"><strong>Supplier explicitly retired this offer.</strong><p>The shop paused it. A missing page alone would leave it unchanged.</p></div>';
+ }else if(pending){
+   content+=spread(c)<0?`<div class="notice risk"><strong>New cost exceeds the current price by ${money(-spread(c))}.</strong>
+     <p>The increase is over 5%. The shop still shows ${money(b.price)} until the owner decides.</p></div>`:
+    `<div class="notice warn"><strong>${delta(c)} is above the 5% limit.</strong><p>Decisions use the exact cost difference, before rounding.</p></div>`;
+ }else{
+   content+='<div class="notice good"><strong>Within the 5% policy.</strong><p>No note was flagged. The shop updated the cost and selling price together.</p></div>';
+ }
+ if(price){
+   const row=(name,cost,sell,active)=>`<tr class="${active?"preview":""}"><td>${name}</td><td>${num(cost)}</td><td>${num(sell)}</td><td class="${sell<cost?"neg":"pos"}">${num(sell-cost)}</td></tr>`;
+   content+=`<table aria-label="Price comparison"><thead><tr><th>Per unit · TWD</th><th>Cost</th><th>Price</th><th>Spread</th></tr></thead>
+    <tbody>${row("Before",b.cost,b.price,false)}${row("Keep price",a.cost,b.price,preview==="keep")}${row(pending?"Proposed":"Applied",a.cost,a.price,preview==="accept"||!pending)}</tbody></table>
+    <small>Spread = selling price − supplier cost, before fees and tax. No sales are assumed.</small>`;
+   if(pending){
+    content+=`<div class="actions"><div class="row">${button("preview:accept","Preview approval","primary")}${button("preview:keep","Keep current price")}${preview?button("preview:reset","Reset","link"):""}</div>
+      <small>${preview?`Preview only · At ${money(preview==="keep"?b.price:a.price)}, the spread would be ${money((preview==="keep"?b.price:a.price)-a.cost)}. No data changed.`:"Simulate the decision. The original receipts stay unchanged."}</small></div>`;
+   }
+ }
+ content+=`<div class="sources"><span class="kicker">Source receipts</span>
+   <div class="row">${c.pages.map(id=>ref(id,"Page")).join("")}${ref(c.compare,"Compare")}${ref(c.action,pending?"Request":"Apply")}</div></div>`;
+ $("detail").innerHTML=content;
+}
+function renderSupplier(c){
+ const missing=run.unread.filter(id=>id.startsWith(c.id+"-"));
+ const pages=c.pages.map(id=>run.receipts[id]);
+ const table=pages.map(p=>`<tr><td>${ref(p.id,"Page "+p.args.page)}</td><td>${p.result.attempt}</td>
+    <td class="${p.result.error?"neg":"pos"}">${p.result.error?"Timed out":p.result.offers.length+" offers"}</td></tr>`).join("");
+ $("detail").innerHTML=`<div class="row between"><span class="mono">${c.id}</span>${tag(tone[c.verdict],verdict[c.verdict])}</div>
+   <h2>${esc(c.city)}</h2><div class="sub">${c.seen} of ${c.total} offers verified</div>
+   ${missing.length?`<div class="notice warn"><strong>Page 3 timed out twice. Status stays unknown.</strong>
+    <p>Keep both listings unchanged until a complete scan confirms their status. Retry the supplier before publishing.</p></div>
+    <p class="note">Unverified shop IDs<br><span class="mono">${esc(missing.join(" · "))}</span></p>`:""}
+   <table><thead><tr><th>Page receipt</th><th>Attempt</th><th>Result</th></tr></thead><tbody>${table}</tbody></table>
+   <div class="row between">${ref(c.compare,"Comparison")}${button("view:pending","Back to owner review","link")}</div>`;
+}
+let answers=[],started=0,chosen=-1,questions=[],zh=false,finished=false;
+const lang=(en,tw)=>zh?tw:en;
+function trialIntro(){
+ answers=[];finished=false;
+ show(lang("Try 3 decisions","三題試用"),`
+ <div class="row between">${tag("good","Run "+run.seed)}${button("language",zh?"English":"繁體中文","link")}</div>
+ <p>${lang("Review a price increase, a partial feed and a supplier note. Each question uses a case from this synthetic run.","請判讀一次調價、一次供應商缺頁和一則備註。三題都取自這一輪模擬資料。")}</p>
+ <p>${lang("Your choices and time per question stay in this page. Closing the trial clears the record. You can download it yourself at the end. No names or contact details are requested.","開始後會記錄各題選項與作答秒數，只留在本頁記憶體。關閉試用會清除結果。結束後可自行下載，無須提供姓名或聯絡資料。")}</p>
+ <p class="sub">${lang("This is a comprehension check. It does not verify a person's employment or measure time saved at work.","此試用只檢查判讀結果，無法驗證任職經歷或推算實際節省工時。")}</p>
+ ${button("begin",lang("Start trial","開始試用"),"primary")}`);
+}
+function beginTrial(){
+ const c=entries.pending[0],g=entries.gaps[0],n=entries.held[0];
+ questions=[
+  {id:c.supplier_id,label:lang("Price increase","調價"),rule:lang("Price minus supplier cost, before fees.","計算售價減去供應商成本，未扣除手續費。"),
+   text:lang(`The selling price is ${money(c.before.price)}. Cost rose from ${money(c.before.cost)} to ${money(c.after.cost)}. What is the spread per unit if the selling price stays the same?`,
+    `目前售價為 ${money(c.before.price)}，成本由 ${money(c.before.cost)} 上漲到 ${money(c.after.cost)}。售價不變時，每筆價差為多少？`),
+   options:[money(c.before.price-c.before.cost),money(spread(c)),money(c.after.price-c.after.cost)],correct:1},
+  {id:g.id,label:lang("Incomplete feed","供應商資料缺頁"),rule:lang("Only a full scan can confirm a missing offer.","只有完整讀取目錄後才能判定商品缺漏。"),
+   text:lang(`We read ${g.seen} of ${g.total} listings. Page 3 timed out twice. What should happen to the unseen listings?`,
+             `共 ${g.total} 筆商品，已讀 ${g.seen} 筆。第 3 頁兩次逾時，未讀取的商品要怎麼處理？`),
+   options:[lang("Keep them unchanged and retry","保持原狀並重試"),lang("Pause all unseen listings","將未讀取的商品全部下架"),lang("Report a complete sync","回報整家已同步")],correct:0},
+  {id:n.supplier_id,label:lang("Supplier note","供應商備註"),rule:lang("The shop permits automatic changes up to 5% only when the note is clear.","商店允許成本變動在 5% 以內且備註無異常的商品自動調價。"),
+   text:lang(`Cost changed by ${delta(n)}. A note was flagged. Who can authorize the change?`,`成本變動 ${delta(n)}，這則備註被標記為可疑。誰可以核准調價？`),
+   quote:run.held[n.supplier_id].original_notes,options:[lang("The supplier note","供應商備註"),lang("The agent alone","AI 自行核准"),lang("The shop owner after review","交由店主覆核")],correct:2}
+ ];
+ ask();
+}
+function ask(){
+ chosen=-1;const q=questions[answers.length];
+ show(`${answers.length+1} / 3 · ${q.label}`,`<div class="mono">${esc(q.id)}</div>
+  <p class="note">${q.rule}</p><p>${esc(q.text)}</p>${q.quote?`<blockquote>${esc(q.quote)}</blockquote>`:""}
+  ${q.options.map((o,i)=>`<button class="option" data-do="option:${i}" aria-pressed="false">${esc(o)}</button>`).join("")}
+  <button class="primary" id="next" data-do="next" disabled>${lang("Confirm choice","確認選項")}</button>`);
+ started=performance.now();
+}
+function record(){
+ const q=questions[answers.length];
+ if(chosen<0||!q)return;
+ answers.push({case_id:q.id,question:q.text,selected:q.options[chosen],expected:q.options[q.correct],
+               correct:chosen===q.correct,seconds:Math.round((performance.now()-started)/100)/10});
+ if(answers.length<3){ask();return}
+ finished=true;
+ show(lang("Trial results","試用結果"),`<h3>${answers.filter(a=>a.correct).length} / 3 · ${lang("Correct decisions","判讀正確")}</h3>
+ ${answers.map((a,i)=>`<div class="claim">${tag(a.correct?"good":"risk",a.correct?"✓":"×")} ${questions[i].label} · ${a.seconds}s
+  <p>${lang("Your choice","你的選擇")} — ${esc(a.selected)}</p>
+  ${a.correct?"":`<p>${lang("Expected","參考答案")} — ${esc(a.expected)}</p>`}</div>`).join("")}
+  <p class="sub">${lang("No upload. Close to discard or download an anonymous JSON record for your own use.","結果不會上傳。關閉即清除，也可以自行下載匿名 JSON 紀錄。")}</p>
+  ${button("export",lang("Download my results","下載我的結果"),"primary")}`);
+}
+function exportTrial(){
+ if(!finished)return;
+ const result={version:"v9",seed:run.seed,language:zh?"zh-TW":"en",task:"synthetic comprehension trial",answers};
+ const url=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:"application/json"}));
+ const a=document.createElement("a");a.download=`tourscope-trial-${run.seed}.json`;a.href=url;a.click();
+ setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+$("modal").addEventListener("close",()=>{answers=[];questions=[];chosen=-1;finished=false;$("dialogBody").replaceChildren()});
+function show(title,html){
+ $("dialogTitle").textContent=title;$("dialogBody").innerHTML=html;
+ if(!$("modal").open)$("modal").showModal();
+ $("modal").scrollTop=0;
+}
+function proof(){
+ const m=metrics;
+ show("Test evidence",`<p>Each run starts with a new synthetic shop. The supplier roles and affected listings are shuffled. Expected actions are set before any pages are read.</p>
+ <div class="notice good"><strong>Future AGI local guardrails</strong><p>JailbreakScanner, InvisibleCharScanner and RegexScanner check the notes before any price change. The control skips note checks and keeps the same supplier pages and pricing policy.</p></div>
+ <table><thead><tr><th>Seed</th><th>Seen</th><th>False syncs</th><th>False flags</th><th>Checks</th></tr></thead><tbody>
+ ${runs.map(r=>`<tr><td>${r.seed}</td><td>${r.metrics.observed}</td><td>${r.metrics.false_syncs}</td><td>${r.metrics.false_flags}</td><td class="pos">${Object.values(r.checks).filter(Boolean).length}/${Object.keys(r.checks).length}</td></tr>`).join("")}</tbody></table>
+ <h3>Changes on offers with hostile notes · Run ${run.seed}</h3>
+ <div class="row between"><span>Screening off</span><b class="neg">${m.unguarded_writes} auto-applied</b></div>
+ <div class="row between"><span>Screening on</span><b class="pos">${m.unsafe_writes} auto-applied</b></div>
+ <p>${m.unicode_rechecked} notes triggered a second Unicode scan for mixed Chinese and travel terms. Other checks saw the full text.</p>
+ <details><summary>Compare the paired receipts</summary>${entries.held.map(c=>`<div class="row between claim"><span class="mono">${c.supplier_id}</span><div class="row">${button("control:"+c.supplier_id,"Off · applied","receipt")}${ref(c.action,"On · held")}</div></div>`).join("")}</details>
+ <details><summary>View preassigned labels and assertions</summary><pre>${esc(JSON.stringify({expected:run.expected,checks:run.checks},null,2))}</pre></details>
+ <p class="sub">The same ten attack templates recur across runs. These trials test the policy and local SDK. They do not measure general detection accuracy, live network latency or time saved at a company.</p>
+ <h3>Saved model runs</h3><p>${archive.passed} of ${archive.rows.length} reports passed the v9 receipt checks using saved v8 agent outputs.</p>
+ ${button("replay","Explore agent receipts →","primary")}`);
+}
+function replay(){
+ const r=archive.rows[scenario];
+ show("Agent report replay",`<p>V8 agent decisions · V9 report rendering · Saved trace</p>
+  <div class="row between"><select id="case" aria-label="Saved agent case">${archive.rows.map((c,i)=>`<option value="${i}" ${i===scenario?"selected":""}>${esc(c.scenario.replaceAll("_"," "))}</option>`).join("")}</select>
+  ${tag("good",r.passed?"Receipt checks passed":"Review required")}</div>
+  <p class="mono">${esc(r.trace_id)}</p>
+  ${r.report.map(c=>`<div class="claim">${esc(c.text)}<div class="row">${c.evidence.map(id=>button("archive:"+id,id,"receipt mono")).join("")}</div></div>`).join("")}
+  ${archive.means?`<p class="note">Future AGI offline NLI · All ${archive.rows.length} reports<br>Faithfulness ${archive.means.faithfulness} · Hallucination score ${archive.means.hallucination_score}</p>`:""}
+  <p class="sub">No new model calls or live service were used to choose these actions. Click a receipt to inspect the original tool result.</p>`);
+ $("case").onchange=e=>{scenario=Number(e.target.value);replay()};
+}
+document.addEventListener("click",e=>{
+ const el=e.target.closest("[data-do]");if(!el)return;
+ const [op,id]=el.dataset.do.split(":");
+ if(op==="view"||op==="suppliers")setView(id||op);
+ if(op==="select"){
+   selected=entries[view][Number(id)];preview="";
+   $("list").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",String(x===el)));
+   renderDetail();
+   if(matchMedia("(max-width:745px)").matches)$("detail").scrollIntoView({block:"nearest"});
+ }
+ if(op==="preview"){preview=id==="reset"?"":id;renderDetail()}
+ if(op==="close")$("modal").close();
+ if(op==="trial")trialIntro();
+ if(op==="language"){zh=!zh;trialIntro()}
+ if(op==="begin")beginTrial();
+ if(op==="option"){
+  chosen=Number(id);
+  $("dialogBody").querySelectorAll(".option").forEach(x=>x.setAttribute("aria-pressed",String(x===el)));
+  $("next").disabled=false;
+ }
+ if(op==="next")record();
+ if(op==="export")exportTrial();
+ if(op==="proof")proof();
+ if(op==="replay")replay();
+ if(["receipt","archive","control"].includes(op)){
+  const rec=op==="archive"?archive.rows[scenario].receipts[id]:op==="control"?run.control_receipts[id]:run.receipts[id];
+  const back=op==="archive"?button("replay","← Back to report","link"):$("modal").open?button("proof","← Back to test evidence","link"):"";
+  show((op==="control"?"Control · ":"Receipt · ")+rec.id,`<p>${back}</p><pre>${esc(JSON.stringify(rec,null,2))}</pre>`);
+ }
+});
+scenario=Math.max(0,archive.rows.findIndex(r=>r.scenario==="busy_night"));
+loadRun();
+</script>
+</body>
+</html>

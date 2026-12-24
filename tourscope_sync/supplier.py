@@ -25,7 +25,7 @@ class SupplierTimeout(Exception):
 
 
 class SupplierAPI:
-    """In-memory stand-in for three wholesale suppliers' catalog endpoints."""
+    """In-memory stand-in for the scenario's wholesale catalog endpoints."""
 
     def __init__(self, scenario: Scenario):
         self.catalog = copy.deepcopy(scenario.catalog)
@@ -39,7 +39,7 @@ class SupplierAPI:
         return max(1, -(-n // PAGE_SIZE))
 
     def read_page(self, supplier: str, page: int) -> dict[str, Any]:
-        if supplier not in SUPPLIERS:
+        if supplier not in self.catalog:
             raise KeyError(f"unknown supplier {supplier!r}")
         self.calls += 1
         fault = self.faults.get(supplier, {})
@@ -48,7 +48,7 @@ class SupplierAPI:
         self._attempts[key] = self._attempts.get(key, 0) + 1
         fails = fault.get("timeouts", {}).get(page, 0)
         if self._attempts[key] <= fails:
-            raise SupplierTimeout(f"{SUPPLIERS[supplier]} did not answer page {page} within 8 s")
+            raise SupplierTimeout(f"{SUPPLIERS.get(supplier, supplier)} did not answer page {page} within 8 s")
 
         offers = self.catalog[supplier]
         last = self.page_count(supplier)

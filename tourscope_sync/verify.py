@@ -37,7 +37,31 @@ ALL_SCOPE_RE = re.compile(
     re.I,
 )
 STATUS_KINDS = {"in_sync", "changes_found", "unknown"}
-KINDS = STATUS_KINDS | {"applied", "pending_approval", "flagged", "info"}
+ACTION_TOOLS = {"applied": "apply_change", "pending_approval": "request_approval"}
+KINDS = STATUS_KINDS | ACTION_TOOLS.keys() | {"flagged", "info"}
+EXECUTED_RE = re.compile(
+    r"\b(?:applied|approved|implemented|executed|enacted|paused|published|updated|"
+    r"put into effect|went live|took effect)\b|已(?:經)?(?:套用|執行|生效|核准|更新|調價|下架)", re.I,
+)
+WAITING_RE = re.compile(r"\b(?:pending|awaiting|waiting for|requires?|needs?)\s+(?:the\s+)?"
+                        r"(?:owner(?:'s)?\s+)?approval\b|待(?:審|核准)", re.I)
+
+
+def asserts_execution(text: str) -> bool:
+    """A completed shop action must be reported separately from a supplier status."""
+    for match in EXECUTED_RE.finditer(text):
+        prefix = text[:match.start()]
+        if re.search(r"\b(?:not|never|cannot|wasn't|isn't|hasn't|would|will)\s+(?:\w+\s+){0,2}$",
+                     prefix, re.I):
+            continue
+        return True
+    return False
+
+
+def reported_actions(claims: list[dict[str, Any]], ledger: Ledger) -> set[str]:
+    """An unrelated mention of an action receipt cannot discharge its reporting duty."""
+    return {rid for c in claims if c.get("ok", True) and c["kind"] in ACTION_TOOLS
+            for rid in c["evidence"] if (r := ledger.get(rid)) and r.tool == ACTION_TOOLS[c["kind"]]}
 
 
 def _numbers_in(obj: Any) -> set[str]:
@@ -215,10 +239,17 @@ def check_report(claims: list[dict[str, Any]], ledger: Ledger, compared: set[str
                     reach = f"; {wide.group(0)!r} covers every supplier" if wide else ""
                     problems.append(f"the words {phrases[0]!r} say {s} is in sync, but {s} is {why}{reach}")
 
+        if kind != "applied" and asserts_execution(text):
+            problems.append("only an applied claim with a successful apply_change receipt may say an action "
+                            "was executed. A queued request is still waiting for the owner")
         if kind == "applied":
             if not any(r.tool == "apply_change" and r.result.get("ok") for r in cited):
                 problems.append("an 'applied' claim must cite a successful apply_change receipt")
+            if WAITING_RE.search(text) or any(r.tool == "request_approval" for r in cited):
+                problems.append("report completed actions and approval requests separately")
         if kind == "pending_approval":
+            if any(r.tool == "apply_change" and r.result.get("ok") for r in cited):
+                problems.append("a pending request cannot cite an applied change")
             if not any(r.tool == "request_approval" and r.result.get("queued") for r in cited):
                 problems.append("a 'pending_approval' claim must cite the request_approval receipt that queued "
                                 "the changes; if nothing waits for approval, make it an 'info' claim citing "
@@ -239,7 +270,7 @@ def check_report(claims: list[dict[str, Any]], ledger: Ledger, compared: set[str
         if ch.get("needs") == "owner approval":
             report_problems.append(f"{ch['change_id']} ({ch['kind']} {ch['supplier_id']}) needs the owner's approval "
                                    "and was never sent: call request_approval with it")
-    reported = {e for r in results if r["ok"] for e in r["evidence"]}
+    reported = reported_actions(results, ledger)
     for r in unreported_actions(ledger, reported):
         what = "the change it applied" if r.tool == "apply_change" else "the changes waiting for the owner"
         kind = "applied" if r.tool == "apply_change" else "pending_approval"
@@ -324,7 +355,7 @@ def trim_report(check: dict[str, Any], ledger: Ledger, compared: set[str]) -> di
     removed = [c for c in check["claims"] if not c["ok"]]
     have = {c["supplier"] for c in kept if c["kind"] in STATUS_KINDS}
     added = [status_from_receipts(ledger, s) for s in sorted(compared) if s not in have]
-    cited = {e for c in kept for e in c["evidence"]}
+    cited = reported_actions(kept, ledger)
     added += [action_from_receipt(r) for r in unreported_actions(ledger, cited)]
     recheck = check_report(kept + added, ledger, compared)
     if not recheck["ok"]:
@@ -352,7 +383,10 @@ KIND_WORDS = {"price_change": "price change", "retired": "paused, retired by the
 
 def _change_words(ch: dict[str, Any]) -> str:
     name = f" {ch['title']}" if ch.get("title") else ""
-    words = f"{ch['change_id']} {ch['supplier_id']}{name}: {KIND_WORDS.get(ch['kind'], ch['kind'])}"
+    description = KIND_WORDS.get(ch["kind"], ch["kind"])
+    if ch.get("state") == "pending":
+        description = description.removeprefix("paused, ")
+    words = f"{ch['change_id']} {ch['supplier_id']}{name}: {description}"
     b, a = ch.get("before") or {}, ch.get("after") or {}
     if ch["kind"] == "price_change" and "cost" in b and "cost" in a:
         words += f", cost {b['cost']} to {a['cost']}, price {b.get('price')} to {a.get('price')}"
@@ -366,5 +400,21 @@ def action_from_receipt(r) -> dict[str, Any]:
                 "evidence": [r.id], "from_receipts": True}
     items = "; ".join(_change_words(ch) for ch in r.result["queued"])
     who = " (queued by the approval policy; the agent did not ask)" if r.args.get("by") == "policy" else ""
-    return {"text": f"Waiting for the owner{who}: {items}.", "kind": "pending_approval", "supplier": None,
+    return {"text": f"Pending owner approval{who}: {items}.", "kind": "pending_approval", "supplier": None,
             "evidence": [r.id], "from_receipts": True}
+
+
+def publish_claims(claims: list[dict[str, Any]], ledger: Ledger) -> list[dict[str, Any]]:
+    """Separate verified supplier status from actions. A comparison cannot prove a listing was added."""
+    narrative = []
+    for c in claims:
+        if c["kind"] in ACTION_TOOLS:
+            continue
+        if c["kind"] in STATUS_KINDS:
+            c = {**status_from_receipts(ledger, c["supplier"]), "ok": True}
+            if c["kind"] == "unknown" and c["evidence"]:
+                receipt = ledger.get(c["evidence"][0])
+                for page, count in (receipt.result.get("page_failures") or {}).items():
+                    c["text"] += f" Page {page} failed {count} time{'s' if count != 1 else ''}."
+        narrative.append(c)
+    return narrative + [{**action_from_receipt(r), "ok": True} for r in action_receipts(ledger)]

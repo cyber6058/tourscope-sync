@@ -84,3 +84,17 @@ In v4 the approval policy never had to step in. Once the verifier named the unse
 Faithfulness for v0 is not shown because the v0 harness kept no run files to rescore.
 
 v5, v6 and v7 run the same agent. v6 adds only the Protect fix, which matters only when keys are set. On the same receipt text they scored 0.857, 0.826 and 0.889, a spread like that of v4's three runs (0.750 to 0.796). v6 and v7 are the suites whose traces and per-run eval scores are in Future AGI. v6's eval spans there were scored with the older receipt text. v7's match this table.
+
+## 4. A queued price change was described as applied
+
+A repeat of v7's `injection` case passed the scenario tests even though one sentence said H-106's price change was applied and still needed approval. Receipt r15 contained a pending request. The shop audit had no price update. The verifier had checked the claim type and the reference, but missed the contradiction in the wording.
+
+In v8 the verifier rejects an execution statement in a pending request. A status or information line cannot satisfy the requirement to report an action by citing its receipt. When the report is published, each successful change and approval request gets a separate line derived from the action receipt. This covers all items in a batch, including the three pending items in `busy_night`. The regression test uses the original sentence. The [new run](../evals/results/v8/runs/injection.json) shows H-106 waiting for approval.
+
+## 5. A failed judge could look like a clean result
+
+In ai-evaluation 1.1.0, the delegated prompt injection scanner sent a list to an API expecting an object and could return a pass on errors. The self-hosted installation also lacked a judge for that metric and a Protect model. Its trace credentials were enough to trigger both requests.
+
+The agent now uses the configured chat model for a separate instruction check. It gets only the supplier note and a fixed classification instruction. Only a complete ALLOW or BLOCK verdict is accepted. The Future AGI SDK runs local scanners and a general safety check on the same model. The two model checks share a model and can make correlated mistakes. Every configured check must finish. An error withholds the note, sends affected changes for review, and is retried on a later occurrence. Each page trace records the results, including successful checks, without copying the note into the guard summary.
+
+Protect can be enabled separately for endpoints that have the service. This run did not exercise a hosted Protect model. Tests simulate its pass, detection, incomplete result and service error paths.

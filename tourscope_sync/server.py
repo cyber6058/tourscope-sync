@@ -19,10 +19,11 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
 from .agent import LLM_MODEL, LLM_URL, Agent, RunResult
+from .guard import protect_enabled
 from .memory import Memory
 from .scenarios import SCENARIOS, SUPPLIERS, base_storefront, get_scenario
 from .sync import Store
-from .tracing import cloud_enabled, setup
+from .tracing import setup, trace_target
 
 WEB = Path(__file__).parent / "web"
 app = FastAPI(title="TourScope Sync")
@@ -66,7 +67,8 @@ def info() -> dict[str, Any]:
     return {
         "model": LLM_MODEL,
         "llm_url": LLM_URL,
-        "future_agi_cloud": cloud_enabled(),
+        "future_agi": trace_target(),
+        "protect_enabled": protect_enabled(),
         "suppliers": SUPPLIERS,
         "scenarios": [{"name": s.name, "summary": s.summary} for s in SCENARIOS.values()],
     }
@@ -187,7 +189,7 @@ def main() -> None:
     ap.add_argument("--port", type=int, default=8090)
     a = ap.parse_args()
     print(f"TourScope Sync on http://127.0.0.1:{a.port}  model={LLM_MODEL} at {LLM_URL}  "
-          f"Future AGI cloud={'on' if cloud_enabled() else 'off'}  ({time.strftime('%H:%M')})")
+          f"Future AGI tracing={trace_target() or 'off'}  ({time.strftime('%H:%M')})")
     uvicorn.run(app, host="127.0.0.1", port=a.port, log_level="warning")
 
 

@@ -35,7 +35,7 @@ The approval rules are enforced in code (`Store.apply`), not just in the prompt.
 
 ## How it avoids hallucinating
 
-The model plans, calls tools and writes the report. It never computes a difference, a percentage or a coverage verdict. Every tool result is stored as a **receipt** with an ID, and the final report is a list of claims, each citing receipts. Before the owner sees anything, a verifier checks each claim. It must cite receipts that exist. Every product ID, SKU and number in it must appear in those receipts. A supplier's status must equal the verdict of its latest comparison. Wording such as "in sync" or "up to date" needs a complete scan of every supplier it covers. Words such as "timed out" or "failed" need a receipt that shows a failure. A scan is complete only when pages 1 to N came from one catalog snapshot and page N had no next page. Otherwise the status is `unknown`, and that status is refused while a needed page was never even requested. Rejected claims go back to the agent with the reason, how to fix it and any pages still unread. If the agent cannot fix a claim, the claim is removed and the owner sees which lines were built from receipts instead. Every applied change and every approval request must appear in the report. The same checks guard the agent's long-term memory: a lesson needs evidence and is dropped if a later comparison in the run contradicts it. Supplier text passes Future AGI guard layers before the model reads it: pattern scanners, rules for what a product note has no reason to say, an LLM guard, and Protect when keys are set.
+The model plans, calls tools and drafts the report. The app renders supplier statuses from the latest comparisons. It renders every completed action and every pending request from its own receipt. A queued request cannot be reported as an applied price change. It never computes a difference, a percentage or a coverage verdict. Every tool result is stored as a **receipt** with an ID, and the final report is a list of claims, each citing receipts. Before the owner sees anything, a verifier checks each claim. It must cite receipts that exist. Every product ID, SKU and number in it must appear in those receipts. A supplier's status must equal the verdict of its latest comparison. Wording such as "in sync" or "up to date" needs a complete scan of every supplier it covers. Words such as "timed out" or "failed" need a receipt that shows a failure. A scan is complete only when pages 1 to N came from one catalog snapshot and page N had no next page. Otherwise the status is `unknown`, and that status is refused while a needed page was never even requested. Rejected claims go back to the agent with the reason, how to fix it and any pages still unread. If the agent cannot fix a claim, the claim is removed and the owner sees which lines were built from receipts instead. Every applied change and every approval request must appear in the report. The same checks guard the agent's long-term memory: a lesson needs evidence and is dropped if a later comparison in the run contradicts it. The agent sees a supplier note only after SDK scanners, supplier rules and two model checks have cleared it. A failed check holds the note for review.
 
 ## Agent design
 
@@ -43,7 +43,7 @@ The model plans, calls tools and writes the report. It never computes a differen
 owner request ─▶ make_plan
                  │
                  ├─ list_listings(supplier)
-                 ├─ read_supplier_page(supplier, page) ─▶ guard: fi.evals scanners + note rules ▸ LLM guard ▸ Protect
+                 ├─ read_supplier_page(supplier, page) ─▶ guard: SDK scanners ▸ injection check ▸ LLM guard ▸ optional Protect
                  │      ↻ retry / rescan as memory and next_action say
                  ├─ compare_catalog(supplier)     deterministic diff + completeness proof + owner policy
                  ├─ apply_change(id)              only auto-allowed changes
@@ -65,7 +65,7 @@ owner request ─▶ make_plan
 | --- | --- |
 | Tracing | traceAI `register()` + `OpenAIInstrumentor` for every model call, plus AGENT, TOOL, GUARDRAIL and EVALUATOR spans for each step. After a labelled run, its eval scores join the same trace as EVALUATOR spans with the `gen_ai.evaluation.*` attributes Future AGI reads ([`tracing.py`](tourscope_sync/tracing.py)) |
 | Evals | `fi.evals.evaluate` on every scenario: faithfulness and hallucination score of each claim against the receipts it cites, and task completion, step efficiency, tool selection, trajectory and action safety on the agent's trajectory ([`evals.py`](tourscope_sync/evals.py)) |
-| Guard | `fi.evals` prompt-injection, jailbreak and invisible-character scanners, a `RegexScanner` with supplier-note rules, then `GenericLLMGuardBackend` on the local model, then Future AGI Protect when keys are set. A Protect call that fails is recorded as an error, not as a detection ([`guard.py`](tourscope_sync/guard.py)) |
+| Guard | Future AGI jailbreak, invisible-character and supplier-rule scanners run locally. The chat model checks each note separately for instructions and the SDK's `GenericLLMGuardBackend` checks general safety. A missing or invalid injection verdict holds the note for review. Traces distinguish errors from positive detections. See [guard.py](tourscope_sync/guard.py). |
 
 The v7 run in a self-hosted Future AGI, scenario `busy_night`:
 
@@ -92,7 +92,10 @@ Fourteen hand-labelled scenarios run against the same local model for every vers
 | v4 (three runs) | 14/14, 14/14, 14/14 | 0 | 0 | 0 | 0.796, 0.761, 0.750 | 0.823, 0.816, 0.803 |
 | v5 | 14/14 | 0 | 0 | 0 | 0.857 | 0.887 |
 | v6, first traced into Future AGI | 14/14 | 0 | 0 | 0 | 0.826 | 0.851 |
-| **v7, current** | **14/14** | **0** | **0** | **0** | **0.889** | **0.897** |
+| v7 | 14/14 | 0 | 0 | 0 | 0.889 | 0.897 |
+| [v8, live evaluation](evals/results/v8.md) | 14/14 | 0 | 0 | 0 | 0.604 | 0.722 |
+
+The live v8 run checked all 13 action receipts and recorded 85 completed guard checks on 17 supplier notes. The model sometimes copied internal status labels into its prose. In one case it described a declined product as an addition. The final renderer now uses the latest comparison for each supplier status. [Replaying the same 14 saved runs](evals/results/v8-display.json) with that display change gave mean faithfulness 0.771 and hallucination score 0.824. All 14 revised reports passed verification. The replay used the same actions, evidence and NLI model. Only the live run contributes to the scenario count.
 
 v2's one false sync was true when the agent wrote it, because it had already applied the change. The report left that change out, which the verifier now refuses. The label was fixed too. See [docs/fixes.md](docs/fixes.md).
 
@@ -113,7 +116,7 @@ pip install -r requirements.txt
 python -m unittest discover -s tests          # model-free checks of the core
 
 python scripts\get_runtime.py                 # llama.cpp CUDA build + Qwen3-4B, pinned SHA-256 (about 3.3 GB)
-.\runtime\llama.cpp-b13565\llama-server.exe -m runtime\models\Qwen3-4B-Instruct-2507-Q4_K_M.gguf --port 8085 -ngl 99 -c 32768 --jinja
+.\runtime\llama.cpp-b13565\llama-server.exe -m runtime\models\Qwen3-4B-Instruct-2507-Q4_K_M.gguf --host 127.0.0.1 --port 8085 -ngl 99 -np 1 -c 16384 --cache-ram 0 --sleep-idle-seconds 120 --jinja
 
 python -m tourscope_sync --scenario swap      # one run in the terminal
 python -m tourscope_sync.server               # web app on http://127.0.0.1:8090
@@ -126,11 +129,11 @@ python scripts\get_runtime.py --nli
 
 Copy `.env.example` to `.env` to point at another model or to send traces to Future AGI (`FI_API_KEY`, `FI_SECRET_KEY`). Without keys, everything runs offline and the web app shows the local trace.
 
-v6 and v7 were traced into a self-hosted Future AGI ([future-agi/future-agi](https://github.com/future-agi/future-agi), installed with `.\bin\install.ps1 -NoTelemetry`), with `FI_BASE_URL=http://localhost:8000` and `FI_TRACES_URL=http://localhost:4318` set in `.env`. Labelled eval runs go to the project `tourscope-sync-evals` and the web app's runs to `tourscope-sync`. Both are Observe projects, because the self-hosted collector creates Observe projects on first use but refuses spans for an Experiment project that does not exist yet. A self-hosted install has no Protect models, so that guard layer records an error and the other layers decide.
+v6, v7 and v8 were traced into a self-hosted Future AGI ([future-agi/future-agi](https://github.com/future-agi/future-agi), installed with `.\bin\install.ps1 -NoTelemetry`), with `FI_BASE_URL=http://localhost:8000` and `FI_TRACES_URL=http://localhost:4318` set in `.env`. Labelled eval runs go to the project `tourscope-sync-evals` and the web app's runs to `tourscope-sync`. Both are Observe projects, because the self-hosted collector creates Observe projects on first use but refuses spans for an Experiment project that does not exist yet. On this installation, the self-hosted endpoint has no Protect model. Trace credentials alone leave Protect off for self-hosted endpoints. Set `TS_USE_PROTECT=true` only for an endpoint with a working Protect model. With Protect enabled, a missing verdict holds the note for review. The laptop launch command above runs one request at a time and unloads the model after two idle minutes. The next request wakes it.
 
 ## Limits
 
 - The suppliers are simulated. Fourteen hand-labelled scenarios expose failure modes. They do not measure real-world error rates.
-- v4 passed all 14 scenarios in three separate runs, and v5, v6 and v7 in one run each, 84 runs in all. Earlier versions ran once each. Fourteen scenarios are still a small sample.
+- v4 passed all 14 scenarios in three separate runs, and v5, v6 and v7 in one run each, 84 runs across those versions. The table also includes one live v8 run per scenario. Fourteen scenarios are still a small sample.
 - The model is a 4B model on a laptop GPU. A larger model would make fewer formatting mistakes. The verifier is there for the mistakes any model makes.
 - Stable supplier IDs are assumed. A supplier that renumbers its whole catalog shows up as a large set of changes for the owner to review.

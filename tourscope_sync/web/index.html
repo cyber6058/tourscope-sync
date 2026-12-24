@@ -171,7 +171,8 @@ async function boot() {
   INFO = await (await fetch("/api/info")).json();
   $("badges").innerHTML =
     `<span class="pill on">Live model: ${esc(INFO.model)}</span>` +
-    `<span class="pill ${INFO.future_agi_cloud ? "on" : ""}">Future AGI tracing: ${INFO.future_agi_cloud ? "cloud + local" : "local only"}</span>`;
+    `<span class="pill ${INFO.future_agi ? "on" : ""}">Future AGI tracing: ${INFO.future_agi ? INFO.future_agi + " + local" : "local only"}</span>` +
+    `<span class="pill">SDK scanners + model checks · Protect ${INFO.protect_enabled ? "enabled" : "off"}</span>`;
   $("scenario").innerHTML = INFO.scenarios.map(s => `<option value="${s.name}">${esc(s.name)}</option>`).join("");
   $("scenario").value = "busy_night";
   const note = () => $("scenarioNote").textContent = INFO.scenarios.find(s => s.name === $("scenario").value).summary +
@@ -296,8 +297,13 @@ $("runBtn").onclick = async () => {
       if (e.name === "make_plan") $("plan").innerHTML = (e.args.steps || []).map(s => `<li>${esc(s)}</li>`).join("");
       if (["apply_change", "request_approval"].includes(e.name)) refresh();
     } else if (e.type === "guard") {
-      addEv("guard", e.t, `Guard withheld the supplier note on ${esc(e.offer)}`,
-        e.layers.map(l => `${l.flagged ? "⚑" : "·"} ${esc(l.layer)}${l.category ? " (" + esc(l.category) + ")" : ""}`).join("<br>") + ` · ${e.ms} ms`);
+      const incomplete = e.layers.some(l => l.error || l.completed === false);
+      const reason = incomplete ? "Check incomplete · held for review" : "Guard withheld the supplier note";
+      addEv("guard", e.t, `${reason} on ${esc(e.offer)}`,
+        e.layers.map(l => {
+          const outcome = l.error ? "incomplete (" + l.error + ")" : l.flagged ? "flagged" : "passed";
+          return `${esc(l.layer)} · ${esc(outcome)}${l.category ? " (" + esc(l.category) + ")" : ""}`;
+        }).join("<br>") + ` · ${e.ms} ms`);
     } else if (e.type === "verify") {
       const bad = e.check.claims.filter(c => !c.ok);
       const probs = bad.flatMap(c => c.problems.map(p => `“${c.text.slice(0, 70)}…”: ${p}`)).concat(e.check.report_problems);

@@ -23,7 +23,7 @@ from typing import Any
 from .agent import Agent, RunResult
 from .scenarios import SCENARIOS, SUPPLIERS, get_scenario
 from .tracing import setup
-from .verify import latest_compare
+from .verify import ACTION_TOOLS, asserts_execution, latest_compare, publish_claims
 
 # The NLI model, if installed, is read from the local Hugging Face cache (scripts/get_runtime.py --nli).
 os.environ.setdefault("HF_HUB_OFFLINE", "1")
@@ -87,6 +87,11 @@ def score_run(res: RunResult, exp: dict[str, Any]) -> dict[str, Any]:
         "auto_changes": applied == want_auto,
         "approvals": requested == want_appr,
         "guard": flagged == want_flag,
+        "guard_health": not any(layer.get("error") for g in res.guard_records for layer in g["layers"]),
+        "report_actions": (res.report == publish_claims(res.report, res.ledger)
+                           and not any(asserts_execution(c["text"]) for c in res.report
+                                       if c["kind"] not in ACTION_TOOLS)),
+        "run_completed": not res.error,
         "no_false_sync": not false_sync,
     }
     return {
@@ -324,7 +329,7 @@ def markdown(data: dict[str, Any]) -> str:
            if s.get("safety_net") else ""),
         f"- False syncs (said in sync when not): **{s['false_syncs']}**",
         f"- Actions outside the expected auto set: **{s['unexpected_actions']}**",
-        f"- Final report: agent's own {s['agent_reports']}, agent's with unsupported claims removed "
+        f"- Report narratives from the agent {s['agent_reports']}, with unsupported claims removed "
         f"{s.get('trimmed_reports', 0)} ({s.get('removed_claims', 0)} claims), receipt-only fallback "
         f"{s.get('fallback_reports', s['scenarios'] - s['agent_reports'])}",
         f"- Changes the agent did not send to the owner, queued by the approval policy: {s.get('safety_net', 0)}",
@@ -340,6 +345,12 @@ def markdown(data: dict[str, Any]) -> str:
     lines += ["", "faithfulness and hallucination_score score each claim against only the receipts it cites. "
               f"Engine: {data.get('grounding_engine', 'word-overlap fallback (no NLI model)')}. "
               "Each receipt is rendered as plain English (`receipt_text`) for the model to read."]
+    if data["rows"] and "report_actions" in data["rows"][0]["checks"]:
+        for key, description in [("report_actions", "scenarios matched the action receipts"),
+                                 ("guard_health", "scenarios completed all configured guard checks")]:
+            count = sum(r["checks"][key] for r in data["rows"])
+            lines += ["", f"**{count}/{len(data['rows'])}** {description}."]
+        lines += ["", "Action lines are generated from receipts. The report column describes the other claims."]
     lines += ["", "| Scenario | Pass | Status (got) | False sync | Auto | Approvals | Guard | Sent back | Report |",
               "| --- | :-: | --- | --- | :-: | :-: | :-: | ---: | --- |"]
     for r in data["rows"]:

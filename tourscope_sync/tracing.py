@@ -11,6 +11,7 @@ import json
 import os
 from contextlib import contextmanager
 from typing import Any, Iterator
+from urllib.parse import urlparse
 
 from opentelemetry import trace
 from opentelemetry.sdk.trace import SpanLimits, TracerProvider
@@ -28,6 +29,14 @@ _STATE: dict[str, Any] = {}
 
 def cloud_enabled() -> bool:
     return bool(os.getenv("FI_API_KEY") and os.getenv("FI_SECRET_KEY"))
+
+
+def trace_target() -> str | None:
+    """Where spans go besides the local copy: 'self-hosted', 'cloud', or None."""
+    if not cloud_enabled():
+        return None
+    host = urlparse(os.getenv("FI_BASE_URL") or "https://api.futureagi.com").hostname or ""
+    return "self-hosted" if host in ("localhost", "127.0.0.1", "::1") else "cloud"
 
 
 def setup(version: str | None = None) -> "Tracing":
